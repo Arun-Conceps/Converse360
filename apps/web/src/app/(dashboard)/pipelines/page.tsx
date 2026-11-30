@@ -28,6 +28,7 @@ import { GitBranch, Plus, ChevronDown, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
+import { stageKind } from "@/lib/pipelines/stage-kind";
 import { GatedButton } from "@/components/ui/gated-button";
 
 // Pipeline creation is admin-class (settings-tier write under
@@ -42,6 +43,7 @@ const SPEC_DEFAULT_STAGES = [
   { name: "Proposal Sent", color: "#f97316", position: 2 }, // orange
   { name: "Negotiation", color: "#8b5cf6", position: 3 }, // purple
   { name: "Won", color: "#22c55e", position: 4 }, // green
+  { name: "Lost", color: "#ef4444", position: 5 }, // red
 ];
 
 export default function PipelinesPage() {
@@ -70,6 +72,7 @@ export default function PipelinesPage() {
 
   // Guard against double-seeding (React StrictMode double-effect in dev).
   const seedAttempted = useRef(false);
+  const lostStageEnsured = useRef<Set<string>>(new Set());
 
   const loadPipelines = useCallback(async () => {
     if (!accountId) return [];
@@ -188,13 +191,34 @@ export default function PipelinesPage() {
         loadDeals(selectedPipelineId),
       ]);
       if (cancelled) return;
-      setStages(s);
+
+      // Pipelines created before the Lost column existed: add it once, so lost
+      // deals have somewhere to go. Admin-class write (RLS), so best-effort.
+      let stageList = s;
+      if (
+        canEditSettings &&
+        s.length > 0 &&
+        !s.some((st) => stageKind(st) === "lost") &&
+        !lostStageEnsured.current.has(selectedPipelineId)
+      ) {
+        lostStageEnsured.current.add(selectedPipelineId);
+        const { error } = await supabase.from("pipeline_stages").insert({
+          pipeline_id: selectedPipelineId,
+          name: "Lost",
+          color: "#ef4444",
+          position: Math.max(...s.map((st) => st.position)) + 1,
+        });
+        if (!error) stageList = await loadStages(selectedPipelineId);
+        if (cancelled) return;
+      }
+
+      setStages(stageList);
       setDeals(d);
     })();
     return () => {
       cancelled = true;
     };
-  }, [selectedPipelineId, loadStages, loadDeals]);
+  }, [selectedPipelineId, loadStages, loadDeals, canEditSettings, supabase]);
 
   const refreshPipelines = useCallback(async () => {
     const list = await loadPipelines();
@@ -217,19 +241,27 @@ export default function PipelinesPage() {
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {
       // Optimistic update — board already animated; just persist.
+      // Dropping into Won/Lost closes the deal; dropping anywhere else
+      // reopens it. Stage and status must move together or the card keeps a
+      // status that contradicts its column.
+      const target = stages.find((s) => s.id === newStageId);
+      const kind = target ? stageKind(target) : "open";
+      const status = kind === "open" ? "open" : kind;
       setDeals((prev) =>
-        prev.map((d) => (d.id === dealId ? { ...d, stage_id: newStageId } : d)),
+        prev.map((d) =>
+          d.id === dealId ? { ...d, stage_id: newStageId, status } : d,
+        ),
       );
       const { error } = await supabase
         .from("deals")
-        .update({ stage_id: newStageId })
+        .update({ stage_id: newStageId, status })
         .eq("id", dealId);
       if (error) {
         toast.error("Failed to move deal");
         refreshDeals();
       }
     },
-    [supabase, refreshDeals],
+    [supabase, refreshDeals, stages],
   );
 
   const handleAddDeal = useCallback(
@@ -441,7 +473,7 @@ export default function PipelinesPage() {
               }}
             />
             <p className="mt-2 text-xs text-muted-foreground">
-              Default stages (New Lead → Won) will be created automatically.
+              Default stages (New Lead → Won / Lost) will be created automatically.
             </p>
           </div>
           <DialogFooter className="bg-popover/50 border-border">

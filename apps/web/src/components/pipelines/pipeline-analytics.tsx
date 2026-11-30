@@ -18,6 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
+import { stageKind } from "@/lib/pipelines/stage-kind";
 import { formatCurrency } from "@/lib/currency";
 
 interface PipelineAnalyticsProps {
@@ -60,11 +61,15 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
     const totalValue = active.reduce((sum, d) => sum + Number(d.value || 0), 0);
     const avgValue = totalCount > 0 ? totalValue / totalCount : 0;
 
-    const stageById = new Map(sortedStages.map((s) => [s.id, s]));
+    // Won/Lost are terminal columns, not steps on the way: leaving them in
+    // would shift every open stage's probability and make the last OPEN
+    // stage read as 100%.
+    const openStages = sortedStages.filter((s) => stageKind(s) === "open");
+    const stageById = new Map(openStages.map((s) => [s.id, s]));
     const weightedValue = openDeals.reduce((sum, d) => {
       const stage = stageById.get(d.stage_id);
       if (!stage) return sum;
-      const prob = computeStageProbability(stage, sortedStages);
+      const prob = computeStageProbability(stage, openStages);
       return sum + Number(d.value || 0) * prob;
     }, 0);
 

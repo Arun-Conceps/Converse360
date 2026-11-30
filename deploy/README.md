@@ -8,8 +8,47 @@ nothing in this repo touches nginx.
 | `converse360.in` | `127.0.0.1:3032` | `wacrm-site` | Marketing site (static) |
 | `app.converse360.in` | `127.0.0.1:3031` | `wacrm-web` | Dashboard, hosted forms, booking pages, chat widget |
 | `api.converse360.in` | `127.0.0.1:8001` | `wacrm-api` | Webhooks, OAuth callbacks, `v1` partner API |
+| `admin.converse360.in` *(name is your choice)* | `127.0.0.1:3033` | `wacrm-admin-panel` | Internal Control Center — staff only |
 
 Redis has no published port — it is reached only over the compose network.
+
+### The admin panel needs its own certificate (BUG-005)
+
+`ERR_CERT_AUTHORITY_INVALID` on the admin panel is a **proxy/TLS** problem, never
+an app one: the container speaks plain HTTP on loopback and cannot produce that
+error. It means the hostname testers open is being served a certificate the
+browser does not trust — a self-signed/default nginx cert, or a cert issued for
+a different name. Typical causes: the admin hostname was added to DNS but never
+to the certificate, or it is reached by IP:port.
+
+```bash
+# What certificate is actually being served for the admin host?
+openssl s_client -connect admin.converse360.in:443 -servername admin.converse360.in </dev/null 2>/dev/null \
+  | openssl x509 -noout -subject -issuer -dates
+# want: issuer = a public CA (e.g. Let's Encrypt), subject/SAN includes the admin host
+
+# Issue it (certbot + nginx), then reload:
+sudo certbot --nginx -d admin.converse360.in
+```
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name admin.converse360.in;
+    # ssl_certificate / ssl_certificate_key: the cert issued for THIS name
+    location / {
+        proxy_pass http://127.0.0.1:3033;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+Do not "fix" this by telling staff to click through the warning: the panel holds
+cross-tenant billing and a break-glass login, which is exactly what a
+man-in-the-middle wants. Keep it off the public internet if you can (IP
+allowlist / VPN) — it is internal by design.
 
 ```bash
 docker compose up -d --build

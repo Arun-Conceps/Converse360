@@ -6,6 +6,7 @@ import { Settings as SettingsIcon } from "lucide-react";
 
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { NoWorkspace } from "@/components/workspace/no-workspace";
+import { ConnectionError } from "@/components/workspace/connection-error";
 import { useOnboardingGate } from "@/hooks/use-onboarding-gate";
 import { useNavPrefs } from "@/hooks/use-nav-prefs";
 import { ChannelStatusProvider } from "@/hooks/use-channel-status";
@@ -44,7 +45,8 @@ import { resolveNavContext } from "@/lib/nav/nav-config";
  * shell afterwards is an ordinary client state update, not hydration.
  */
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { user, loading, workspaces, workspacesLoading } = useAuth();
+  const { user, loading, workspaces, workspacesLoading, workspacesError } =
+    useAuth();
   const router = useRouter();
 
   // Only ask once there is a session to ask about; the endpoint is
@@ -97,6 +99,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   // about an account that does not exist — and its fail-open default would let
   // them through to a dashboard where every query returns nothing. This is a
   // real state (see NoWorkspace), not a loading one, so it gets a real screen.
+  // A FAILED lookup is not "no workspace": say the connection failed and offer
+  // Retry, rather than telling a member they were removed.
+  if (workspaces.length === 0 && workspacesError) return <ConnectionError />;
   if (workspaces.length === 0) return <NoWorkspace />;
 
   // The gate's own fetch is the banner's source of truth — see

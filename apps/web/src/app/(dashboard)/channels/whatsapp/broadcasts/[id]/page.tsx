@@ -492,6 +492,25 @@ export default function BroadcastDetailPage() {
         />
       </div>
 
+      {/* The headline is a number written at acceptance; the list is the rows.
+          When they disagree, say so instead of leaving two figures that read as
+          a bug (NEW-01). Only on the unfiltered view and once sending settles,
+          since totals legitimately move while recipients are being created. */}
+      {statusFilter === 'all' &&
+        broadcast.status !== 'queued' &&
+        broadcast.status !== 'sending' &&
+        totalCount !== broadcast.total_recipients && (
+          <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            This broadcast was accepted for {broadcast.total_recipients.toLocaleString()}{' '}
+            recipients, but {totalCount.toLocaleString()}{' '}
+            {totalCount === 1 ? 'record is' : 'records are'} on file —{' '}
+            {Math.abs(broadcast.total_recipients - totalCount).toLocaleString()}{' '}
+            {broadcast.total_recipients > totalCount
+              ? 'were removed after acceptance (for example an opt-out or a deleted record).'
+              : 'extra were added after acceptance.'}
+          </p>
+        )}
+
       <FunnelChart steps={funnelSteps} />
 
       {/* Recipients Table */}

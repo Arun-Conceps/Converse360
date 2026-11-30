@@ -167,12 +167,34 @@ export class WhatsappConnectController {
       this.logger.error(
         `whatsapp_config read failed: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return res.status(HttpStatus.OK).json({
-        connected: false,
-        reason: 'config_unavailable',
-        message:
-          'We could not read your WhatsApp configuration. Please try again shortly.',
-      });
+      // Retry with only the columns every deployment has had since 001/015.
+      // The health check needs the token and phone id; the optional columns
+      // (expiry, catalogue) merely decorate it, so losing them must not blank
+      // the whole screen.
+      try {
+        const base = await this.prisma.whatsapp_config.findUnique({
+          where: { account_id: account.accountId },
+          select: {
+            phone_number_id: true,
+            access_token: true,
+            status: true,
+            registered_at: true,
+          },
+        });
+        config = base
+          ? { ...base, token_expires_at: null, catalog_id: null }
+          : null;
+      } catch (err2) {
+        this.logger.error(
+          `whatsapp_config minimal read failed: ${err2 instanceof Error ? err2.message : String(err2)}`,
+        );
+        return res.status(HttpStatus.OK).json({
+          connected: false,
+          reason: 'config_unavailable',
+          message:
+            'We could not read your WhatsApp configuration. Please try again shortly.',
+        });
+      }
     }
 
     if (!config) {

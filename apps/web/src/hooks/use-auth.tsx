@@ -141,6 +141,13 @@ interface AuthContextValue {
   /** Loading state for the workspace list. Gate account-scoped reads on this. */
   workspacesLoading: boolean;
   /**
+   * The last workspace-list request FAILED (network / 5xx). Distinct from an
+   * empty list, which is the real "member of no workspace" state.
+   */
+  workspacesError: boolean;
+  /** Re-run the workspace-list request (the Retry button). */
+  retryWorkspaces: () => Promise<void>;
+  /**
    * Switch workspace, then hard-reload.
    *
    * ⚠️ Reloads on purpose — realtime channels and caches are account-keyed,
@@ -202,6 +209,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [workspacesLoading, setWorkspacesLoading] = useState(true);
+  const [workspacesError, setWorkspacesError] = useState(false);
   const [subscription, setSubscription] = useState<UserSubscription | null>(null);
   const [loading, setLoading] = useState(true);
   // Tracked separately from `loading`. The session settles fast (one
@@ -240,6 +248,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cache: "no-store",
       });
 
+      if (res.ok || res.status === 401) setWorkspacesError(false);
+      else setWorkspacesError(true);
+
       if (!res.ok) {
         // 401 is the ordinary signed-out case. Anything else and we leave the
         // previous list standing rather than blanking workspace context —
@@ -265,6 +276,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setActiveAccountId(body.activeAccountId ?? null);
     } catch (err) {
       console.error("[AuthProvider] fetchWorkspaces threw:", err);
+      // A network failure is NOT "no workspace" — surface it so the shell can
+      // offer a Retry instead of telling the user they were removed.
+      setWorkspacesError(true);
     } finally {
       setWorkspacesLoading(false);
     }
@@ -541,6 +555,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         workspaces,
         activeWorkspace,
         workspacesLoading,
+        workspacesError,
+        retryWorkspaces: fetchWorkspaces,
         switchWorkspace,
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         defaultCountry: account?.default_country ?? DEFAULT_COUNTRY,
@@ -581,6 +597,8 @@ export function useAuth(): AuthContextValue {
       // progress. A component outside the provider that gated on `true` would
       // spin for ever instead of rendering its empty case.
       workspacesLoading: false,
+      workspacesError: false,
+      retryWorkspaces: async () => {},
       switchWorkspace: async () => {},
       defaultCurrency: DEFAULT_CURRENCY,
       defaultCountry: DEFAULT_COUNTRY,

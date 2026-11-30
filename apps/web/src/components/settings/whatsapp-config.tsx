@@ -88,6 +88,9 @@ export function WhatsAppConfig() {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('unknown');
   const [resetReason, setResetReason] = useState<ResetReason>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
+  // The live status check itself failed (API error / unreadable config). Not a
+  // verdict on the connection — rendered as one "couldn't check" notice.
+  const [statusCheckFailed, setStatusCheckFailed] = useState(false);
   // Embedded Signup connections carry a long-lived (~60 day) token
   // rather than a non-expiring one — surfaced so the user re-runs
   // "Connect with Facebook" before it silently stops working.
@@ -269,7 +272,22 @@ export function WhatsAppConfig() {
       if (data) {
         try {
           const res = await fetch('/api/whatsapp/config', { method: 'GET' });
-          const payload = await res.json();
+          // A non-OK answer or an API-side "couldn't read it" is NOT a verdict
+          // on the connection. Treating it as one is what rendered "Not
+          // Connected" next to a "Registered" banner (BUG-003): the first came
+          // from the failed check, the second from the saved row.
+          const payload = res.ok ? await res.json() : null;
+
+          if (!payload || payload.reason === 'config_unavailable') {
+            setStatusCheckFailed(true);
+            setConnectionStatus('unknown');
+            setStatusMessage(payload?.message || '');
+            setPhoneInfo(null);
+            setLiveRegistered(null);
+            setHealth(null);
+            return;
+          }
+          setStatusCheckFailed(false);
 
           if (payload.connected) {
             setConnectionStatus('connected');
@@ -299,12 +317,14 @@ export function WhatsAppConfig() {
           }
         } catch (err) {
           console.error('Health check failed:', err);
-          setConnectionStatus('disconnected');
+          setStatusCheckFailed(true);
+          setConnectionStatus('unknown');
           setPhoneInfo(null);
           setLiveRegistered(null);
           setHealth(null);
         }
       } else {
+        setStatusCheckFailed(false);
         setConnectionStatus('disconnected');
         setResetReason(null);
         setTokenExpiringSoon(false);
@@ -621,7 +641,35 @@ export function WhatsAppConfig() {
         {/* Connection Status — folded into the connected card once both
             this and registration are healthy, so a working setup shows one
             statement instead of two green boxes saying the same thing. */}
-        {!isHealthy && (
+        {statusCheckFailed && (
+          <Alert variant="warning">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="size-4" />
+                <AlertTitle className="mb-0">
+                  Couldn&apos;t check your connection status
+                </AlertTitle>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (accountId) void fetchConfig(accountId);
+                }}
+                className="border-border bg-transparent text-foreground hover:bg-muted h-7"
+              >
+                <RotateCcw className="size-3.5" />
+                Retry
+              </Button>
+            </div>
+            <AlertDescription className="text-muted-foreground mt-2 text-xs leading-relaxed">
+              {statusMessage ||
+                'We could not load the live status. Your saved configuration is unchanged — this is not a sign that WhatsApp is disconnected.'}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {!isHealthy && !statusCheckFailed && (
         <Alert className="bg-card border-border">
           <div className="flex items-center gap-2">
             {connectionStatus === 'connected' ? (
@@ -695,7 +743,10 @@ export function WhatsAppConfig() {
             so users don't trust a misleading green banner. Hidden once
             everything is healthy — the connected card carries the same
             "receiving events since" fact and the Verify with Meta action. */}
-        {config && !isHealthy && (
+        {/* Only when the credentials were verified: with a rejected token or a
+            failed check we know nothing about registration, and echoing the
+            saved row's "Registered" beside "Not Connected" contradicts itself. */}
+        {config && !isHealthy && !statusCheckFailed && connectionStatus === 'connected' && (
           <Alert variant={isRegistered ? 'success' : 'warning'}>
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">

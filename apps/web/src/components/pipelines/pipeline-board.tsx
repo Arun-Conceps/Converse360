@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
+import { displayStageId } from "@/lib/pipelines/stage-kind";
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
@@ -49,7 +50,7 @@ export function PipelineBoard({
     const map = new Map<string, Deal[]>();
     for (const stage of sortedStages) map.set(stage.id, []);
     for (const deal of deals) {
-      const bucket = map.get(deal.stage_id);
+      const bucket = map.get(displayStageId(deal, sortedStages));
       if (bucket) bucket.push(deal);
     }
     return map;
@@ -79,7 +80,7 @@ export function PipelineBoard({
     const targetStageId = String(over.id);
 
     const deal = deals.find((d) => d.id === dealId);
-    if (!deal || deal.stage_id === targetStageId) return;
+    if (!deal || displayStageId(deal, sortedStages) === targetStageId) return;
     if (!sortedStages.some((s) => s.id === targetStageId)) return;
 
     onDealMoved(dealId, targetStageId);
@@ -135,7 +136,9 @@ export function PipelineBoard({
             <DealCard
               deal={activeDeal}
               stage={
-                sortedStages.find((s) => s.id === activeDeal.stage_id) ?? null
+                sortedStages.find(
+                  (s) => s.id === displayStageId(activeDeal, sortedStages),
+                ) ?? null
               }
               onEdit={() => {}}
               isOverlay

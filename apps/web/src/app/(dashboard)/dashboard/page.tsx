@@ -36,6 +36,7 @@ import type {
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { SkeletonCard } from '@/components/dashboard/skeleton'
 import { QuickActions } from '@/components/dashboard/quick-actions'
+import { GuidedSetup } from '@/components/dashboard/guided-setup'
 import { ChannelOverview } from '@/components/dashboard/channel-overview'
 import { BillingSummary } from '@/components/dashboard/billing-summary'
 import { ConversationsChart } from '@/components/dashboard/conversations-chart'
@@ -242,6 +243,10 @@ export default function DashboardPage() {
           so the shortcuts stay reachable without costing the charts
           their place on the first screen. */}
       <QuickActions />
+
+      {/* Guided setup: video, topic tabs and checklist. Renders nothing once
+          every step is done or the user has put it away. */}
+      <GuidedSetup />
 
       {/* Metric cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

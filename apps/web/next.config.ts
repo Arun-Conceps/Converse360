@@ -59,6 +59,10 @@ const SECURITY_HEADERS = [
       // and Supabase public-bucket audio/video the inbox renders.
       "media-src 'self' blob: https://*.supabase.co",
       "font-src 'self' data:",
+      // Guided-setup walkthrough on Home (components/dashboard/guided-setup).
+      // Hosts mirror lib/dashboard/setup-video.ts, which is the only thing
+      // that builds a frame URL.
+      "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com",
       // Supabase REST + realtime (WSS). All Meta API calls happen
       // server-side, so graph.facebook.com does not belong here.
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co",

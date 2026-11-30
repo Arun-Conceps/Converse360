@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { CURRENCIES } from "@/lib/currency";
+import { stageKind, terminalStageFor } from "@/lib/pipelines/stage-kind";
 import type {
   Contact,
   Conversation,
@@ -193,10 +194,17 @@ export function DealForm({
       expected_close_date: expectedCloseDate || null,
     };
 
+    // Choosing a Won/Lost stage closes the deal; choosing an open one reopens
+    // it. Only when the stage was actually changed, so merely editing the notes
+    // of a deal marked won before stages followed status does not reopen it.
+    const picked = stages.find((s) => s.id === stageId);
+    const pickedKind = picked ? stageKind(picked) : "open";
+
     if (deal) {
+      const stageChanged = stageId !== deal.stage_id;
       const { error } = await supabase
         .from("deals")
-        .update(payload)
+        .update(stageChanged ? { ...payload, status: pickedKind } : payload)
         .eq("id", deal.id);
       if (error) {
         toast.error("Failed to save deal");
@@ -220,7 +228,7 @@ export function DealForm({
       }
       const { error } = await supabase
         .from("deals")
-        .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" });
+        .insert({ ...payload, user_id: user.id, account_id: accountId, status: pickedKind });
       if (error) {
         toast.error("Failed to create deal");
         setSaving(false);
@@ -237,9 +245,23 @@ export function DealForm({
   async function handleStatusChange(status: DealStatus) {
     if (!deal) return;
     setStatusAction(status);
+    // Status and column move together. Marking won/lost files the deal in
+    // the Won/Lost stage (if the pipeline has one); reopening takes it out of
+    // a terminal stage back to the first open one.
+    const sorted = [...stages].sort((a, b) => a.position - b.position);
+    let targetStageId = deal.stage_id;
+    if (status === "won" || status === "lost") {
+      targetStageId = terminalStageFor(status, stages)?.id ?? deal.stage_id;
+    } else {
+      const current = stages.find((s) => s.id === deal.stage_id);
+      if (!current || stageKind(current) !== "open") {
+        targetStageId =
+          sorted.find((s) => stageKind(s) === "open")?.id ?? deal.stage_id;
+      }
+    }
     const { error } = await supabase
       .from("deals")
-      .update({ status })
+      .update({ status, stage_id: targetStageId })
       .eq("id", deal.id);
     setStatusAction(null);
     if (error) {
