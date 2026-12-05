@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'screens/billing_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/contact_screen.dart';
 import 'screens/contacts_screen.dart';
@@ -90,6 +91,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/notifications',
         builder: (_, _) => const NotificationsScreen(),
       ),
+      GoRoute(path: '/billing', builder: (_, _) => const BillingScreen()),
       GoRoute(
         path: '/quick-replies',
         builder: (_, _) => const QuickRepliesScreen(),

@@ -130,6 +130,15 @@ class MoreScreen extends ConsumerWidget {
             const _SectionTitle('Account'),
             _Group(
               children: [
+                // The workspace's plan is the owner's to pay for; the API
+                // routes behind this screen are owner-only too.
+                if (w?.role == 'owner')
+                  _Row(
+                    icon: Icons.autorenew,
+                    title: 'Plan & billing',
+                    subtitle: 'Autopay or manual pay',
+                    onTap: () => context.push('/billing'),
+                  ),
                 _Row(
                   icon: Icons.qr_code_scanner,
                   title: 'Scan QR to sign in on web',

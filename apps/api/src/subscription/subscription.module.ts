@@ -9,6 +9,8 @@ import { SubscriptionController } from './controllers/subscription.controller';
 import { RazorpayController } from './controllers/razorpay.controller';
 import { StripeController } from './controllers/stripe.controller';
 import { SubscriptionWebhooksController } from './controllers/subscription-webhooks.controller';
+import { AutopayController } from './controllers/autopay.controller';
+import { AutopayService } from './services/autopay.service';
 import { AiCreditsModule } from '../ai/credits/ai-credits.module';
 
 /**
@@ -41,11 +43,13 @@ import { AiCreditsModule } from '../ai/credits/ai-credits.module';
     RazorpayController,
     StripeController,
     SubscriptionWebhooksController,
+    AutopayController,
   ],
   providers: [
     SubscriptionService,
     SubscriptionSweepService,
     SubscriptionSweepProcessor,
+    AutopayService,
   ],
   exports: [SubscriptionService],
 })

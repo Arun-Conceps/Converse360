@@ -7,6 +7,7 @@ import {
 } from './subscription-webhooks.controller';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { AiCreditsService } from '../../ai/credits/ai-credits.service';
+import type { AutopayService } from '../services/autopay.service';
 
 /**
  * ⚠️ A CAPTURED PAYMENT MUST NEVER LAND `expired`.
@@ -119,6 +120,7 @@ describe('SubscriptionWebhooksController — Razorpay payment captured', () => {
     controller = new SubscriptionWebhooksController(
       prisma as unknown as PrismaService,
       { creditOrder: vi.fn() } as unknown as AiCreditsService,
+      { handleWebhook: vi.fn() } as unknown as AutopayService,
     );
   });
 
@@ -237,6 +239,7 @@ describe('SubscriptionWebhooksController — Razorpay payment captured', () => {
 describe('SubscriptionWebhooksController — hardening (C-1, H-14)', () => {
   let prisma: ReturnType<typeof makePrismaMock>;
   let controller: SubscriptionWebhooksController;
+  let autopay: { handleWebhook: ReturnType<typeof vi.fn> };
 
   const NOTES = {
     userId: 'owner-1',
@@ -257,9 +260,11 @@ describe('SubscriptionWebhooksController — hardening (C-1, H-14)', () => {
     });
     prisma.account.findUnique.mockResolvedValue({ id: 'acc-1' });
     prisma.user_subscriptions.findUnique.mockResolvedValue(null);
+    autopay = { handleWebhook: vi.fn() };
     controller = new SubscriptionWebhooksController(
       prisma as unknown as PrismaService,
       { creditByGatewayOrderId: vi.fn() } as unknown as AiCreditsService,
+      autopay as unknown as AutopayService,
     );
   });
 
@@ -326,6 +331,33 @@ describe('SubscriptionWebhooksController — hardening (C-1, H-14)', () => {
   it('processes a genuine captured payment', async () => {
     await rzp(capturedPayment(NOTES));
     expect(prisma.user_subscriptions.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * A mandate renewal raises payment.captured as well as
+   * subscription.charged. Only the latter knows the period Razorpay billed,
+   * so the payment handler must stand aside or it writes a second period
+   * computed from "now".
+   */
+  it('leaves an autopay renewal payment to subscription.charged', async () => {
+    await rzp(capturedPayment({ ...NOTES, kind: 'plan_autopay' }));
+    await rzp(capturedPayment(NOTES, { invoice_id: 'inv_1' }));
+    expect(prisma.user_subscriptions.upsert).not.toHaveBeenCalled();
+  });
+
+  it('routes every mandate event to the autopay service', async () => {
+    const payload = { subscription: { entity: { id: 'sub_1' } } };
+    for (const name of [
+      'subscription.authenticated',
+      'subscription.charged',
+      'subscription.halted',
+      'subscription.cancelled',
+    ]) {
+      await rzp({ event: name, payload });
+    }
+    expect(autopay.handleWebhook).toHaveBeenCalledTimes(4);
+    expect(autopay.handleWebhook).toHaveBeenCalledWith('subscription.charged', payload);
+    expect(prisma.user_subscriptions.upsert).not.toHaveBeenCalled();
   });
 
   it('maps gateway statuses: only known-good states are active', async () => {

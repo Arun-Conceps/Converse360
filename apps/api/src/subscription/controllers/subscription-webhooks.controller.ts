@@ -7,6 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ownedAccountId } from '../owned-account.util';
 import { AiCreditsService } from '../../ai/credits/ai-credits.service';
 import { expectedAmountPaise, isBillingCycle } from '../razorpay-payment.util';
+import { AutopayService } from '../services/autopay.service';
 
 /**
  * Gateway statuses that mean "the customer is paying / entitled", and the
@@ -64,6 +65,7 @@ export class SubscriptionWebhooksController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly aiCredits: AiCreditsService,
+    private readonly autopay: AutopayService,
   ) {}
 
   /**
@@ -147,6 +149,14 @@ export class SubscriptionWebhooksController {
           // plan-metadata check below, which would otherwise dismiss it
           // as a malformed subscription payment and drop the credits on
           // the floor for anyone who closed the tab.
+          // A mandate's renewal also raises payment.captured / order.paid.
+          // `subscription.charged` is its one writer (it knows the period
+          // Razorpay billed); applying it here too would compute a second,
+          // slightly different period from "now".
+          if (notes?.kind === 'plan_autopay' || paymentEntity?.invoice_id) {
+            return res.status(HttpStatus.OK).json({ received: true });
+          }
+
           if (notes?.kind === 'ai_credits') {
             const gatewayOrderId = payment.order_id || payment.id;
             const credited = await this.aiCredits.creditByGatewayOrderId(
@@ -293,192 +303,32 @@ export class SubscriptionWebhooksController {
           break;
         }
 
+        /**
+         * Autopay mandates (migration 111). Everything about a recurring
+         * subscription lives in AutopayService, keyed by the mandate id WE
+         * stored — never by `notes.userId` alone.
+         *
+         * The handlers that used to sit here looked rows up by
+         * `razorpay_subscription_id` and granted a TRIAL on activation.
+         * Nothing ever created a Razorpay subscription, so they never ran;
+         * now that something does, a paying mandate must never be marked
+         * `trial`, and a cancelled mandate must not take away a period that
+         * was already paid for (they wiped it to `cancelled` immediately).
+         */
+        case 'subscription.authenticated':
         case 'subscription.activated':
-        case 'subscription.authenticated': {
-          const subscription = event.payload.subscription.entity;
-          const userId = subscription.notes?.userId;
-          const planName = subscription.notes?.planName;
-          const billingCycle = subscription.notes?.billingCycle;
-
-          if (!userId || !planName || !billingCycle) {
-            this.logger.error(
-              'Razorpay webhook: Missing metadata in subscription',
-            );
-            return res.status(HttpStatus.OK).json({ received: true });
-          }
-
-          // Get plan ID
-          const plan = await this.prisma.subscription_plans.findUnique({
-            where: { name: planName },
-            select: { id: true, trial_days: true },
-          });
-
-          if (!plan) {
-            this.logger.error(`Razorpay webhook: Plan not found: ${planName}`);
-            return res.status(HttpStatus.OK).json({ received: true });
-          }
-
-          // ONE TRIAL PER WORKSPACE, EVER (migration 074). Check if trial was
-          // already granted before giving out another one on plan change.
-          const [existing, accountId] = await Promise.all([
-            this.prisma.user_subscriptions.findUnique({
-              where: { user_id: userId },
-              select: { trial_start_at: true, trial_end_at: true },
-            }),
-            // Migration 095: a profile no longer names a workspace. The
-            // subscription is the OWNER's, so the workspace is the one they
-            // own — see owned-account.util.ts for why that is right for
-            // phase 1 and what replaces it.
-            ownedAccountId(this.prisma, userId),
-          ]);
-
-          const onboarding = accountId
-            ? await this.prisma.account_onboarding.findUnique({
-                where: { account_id: accountId },
-                select: { trial_granted_at: true },
-              })
-            : null;
-
-          const trialAlreadyUsed =
-            onboarding?.trial_granted_at != null ||
-            existing?.trial_start_at != null;
-          const grantTrial = (plan.trial_days ?? 0) > 0 && !trialAlreadyUsed;
-
-          const trialStart = grantTrial ? new Date() : null;
-          const trialEnd = grantTrial
-            ? new Date(
-                Date.now() + (plan.trial_days ?? 0) * 24 * 60 * 60 * 1000,
-              )
-            : (existing?.trial_end_at ?? null);
-
-          /**
-           * ⚠️ NEVER `expired` HERE. Razorpay has activated a subscription
-           * and is charging the customer; the old maths landed `expired`
-           * whenever the workspace had already used its trial, which turned
-           * a live paying mandate into a locked-out account. The trial branch
-           * stays — a gateway subscription may legitimately open with one,
-           * and the subscription sweep leaves gateway-backed rows alone — but
-           * the fallback for "no trial to grant" is that they are paying.
-           */
-          const status = grantTrial ? 'trial' : 'active';
-
-          // Update or create user subscription
-          await this.prisma.user_subscriptions.upsert({
-            where: { user_id: userId },
-            create: {
-              user_id: userId,
-              plan_id: plan.id,
-              status,
-              billing_cycle: billingCycle,
-              trial_start_at: trialStart,
-              trial_end_at: trialEnd,
-              current_period_start: new Date(subscription.current_start * 1000),
-              current_period_end: new Date(subscription.current_end * 1000),
-              cancel_at_period_end: false,
-              razorpay_subscription_id: subscription.id,
-              payment_method: 'razorpay',
-            },
-            update: {
-              plan_id: plan.id,
-              status,
-              billing_cycle: billingCycle,
-              ...(grantTrial
-                ? {
-                    trial_start_at: trialStart,
-                    trial_end_at: trialEnd,
-                  }
-                : {}),
-              current_period_start: new Date(subscription.current_start * 1000),
-              current_period_end: new Date(subscription.current_end * 1000),
-              cancel_at_period_end: false,
-              razorpay_subscription_id: subscription.id,
-              payment_method: 'razorpay',
-            },
-          });
-
-          if (grantTrial && accountId && !onboarding?.trial_granted_at) {
-            await this.prisma.account_onboarding.upsert({
-              where: { account_id: accountId },
-              create: {
-                account_id: accountId,
-                trial_granted_at: new Date(),
-              },
-              update: { trial_granted_at: new Date() },
-            });
-          }
-
-          this.logger.log(
-            `Razorpay subscription activated for user: ${userId}`,
-          );
+        case 'subscription.charged':
+        case 'subscription.pending':
+        case 'subscription.halted':
+        case 'subscription.paused':
+        case 'subscription.resumed':
+        case 'subscription.cancelled':
+        case 'subscription.completed':
+        case 'subscription.expired':
+        case 'subscription.updated':
+        case 'invoice.payment_failed':
+          await this.autopay.handleWebhook(event.event, event.payload);
           break;
-        }
-
-        case 'subscription.updated': {
-          const subscription = event.payload.subscription.entity;
-
-          const dbStatus = mapRazorpaySubscriptionStatus(subscription.status);
-          if (!dbStatus) {
-            this.logger.error(
-              `Razorpay webhook: unknown subscription status "${subscription.status}" for ${subscription.id}; no change`,
-            );
-            return res.status(HttpStatus.OK).json({ received: true });
-          }
-
-          await this.prisma.user_subscriptions.updateMany({
-            where: { razorpay_subscription_id: subscription.id },
-            data: {
-              status: dbStatus,
-              current_period_start: new Date(subscription.current_start * 1000),
-              current_period_end: new Date(subscription.current_end * 1000),
-            },
-          });
-
-          this.logger.log(`Razorpay subscription updated: ${subscription.id}`);
-          break;
-        }
-
-        case 'subscription.cancelled': {
-          const subscription = event.payload.subscription.entity;
-
-          // There is no free tier to fall back to (migration 066
-          // deactivated FREE), so cancellation ends entitlement rather
-          // than downgrading. `plan_id` is left pointing at whatever
-          // they had: it is the only record of what was cancelled, and
-          // the admin panel's history joins through it.
-          //
-          // The dashboard gate treats a non-active/non-trial
-          // subscription as "must choose a plan" and routes them back
-          // to /welcome.
-          await this.prisma.user_subscriptions.updateMany({
-            where: { razorpay_subscription_id: subscription.id },
-            data: {
-              status: 'cancelled',
-              billing_cycle: null,
-              trial_start_at: null,
-              trial_end_at: null,
-              current_period_end: new Date(),
-              cancel_at_period_end: false,
-              razorpay_subscription_id: null,
-              payment_method: 'manual',
-            },
-          });
-          this.logger.log(
-            `Razorpay subscription cancelled: ${subscription.id}`,
-          );
-          break;
-        }
-
-        case 'invoice.payment_failed': {
-          const invoice = event.payload.invoice.entity;
-
-          await this.prisma.user_subscriptions.updateMany({
-            where: { razorpay_subscription_id: invoice.subscription_id },
-            data: { status: 'past_due' },
-          });
-
-          this.logger.log(`Razorpay invoice payment failed: ${invoice.id}`);
-          break;
-        }
 
         default:
           this.logger.log(`Unhandled Razorpay event: ${event.event}`);

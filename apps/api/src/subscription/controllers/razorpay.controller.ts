@@ -108,6 +108,24 @@ export class RazorpayController {
 
     const { razorpay, keyId } = this.getRazorpayInstance();
 
+    // Autopay ON means Razorpay already charges every cycle; a manual
+    // order on top would make the customer pay twice for one period.
+    const ownerUserId = await this.getOwnerUserId(account.accountId);
+    const current = await this.prisma.user_subscriptions.findUnique({
+      where: { user_id: ownerUserId },
+      select: { autopay_status: true },
+    });
+    if (current?.autopay_status === 'active') {
+      throw new HttpException(
+        {
+          error:
+            'Autopay is on, so your plan renews automatically. Turn autopay off in Settings → Plan & billing to pay manually.',
+          code: 'autopay_on',
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
+
     try {
       // 1. Get plan details
       const plan = await this.prisma.subscription_plans.findUnique({

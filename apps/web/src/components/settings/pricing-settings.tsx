@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Check, Loader2 } from 'lucide-react';
+import { AutopayCard } from './autopay-card';
 
 export function PricingSettings() {
   const { subscription, subscriptionLoading, isOwner, account } = useAuth();
@@ -135,6 +136,9 @@ export function PricingSettings() {
           )}
         </CardContent>
       </Card>
+
+      {/* Autopay vs manual pay. Only meaningful once there is a plan. */}
+      {subscription && <AutopayCard />}
 
       {/* Plan Options */}
       <div>

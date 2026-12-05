@@ -1970,6 +1970,7 @@ model subscription_plans {
   created_at              DateTime?            @default(now()) @db.Timestamptz(6)
   updated_at              DateTime?            @default(now()) @db.Timestamptz(6)
   user_subscriptions      user_subscriptions[]
+  razorpay_plan_map       razorpay_plan_map[]
 
   @@index([is_active], map: "idx_subscription_plans_active")
   @@index([name], map: "idx_subscription_plans_name")
@@ -2027,6 +2028,12 @@ model user_subscriptions {
   cancel_at_period_end                                 Boolean?                 @default(false)
   stripe_subscription_id                               String?
   razorpay_subscription_id                             String?
+  /// Migration 111: the Razorpay subscription (sub_...) carrying the autopay
+  /// mandate. NULL = manual pay. NOT the same thing as razorpay_subscription_id,
+  /// which records what paid for the current period.
+  razorpay_autopay_id                                  String?
+  /// NULL = manual pay | pending | active | halted (CHECK in migration 111).
+  autopay_status                                       String?
   payment_method                                       payment_method_enum?     @default(manual)
   manually_assigned_by                                 String?                  @db.Uuid
   created_at                                           DateTime?                @default(now()) @db.Timestamptz(6)
@@ -2039,6 +2046,24 @@ model user_subscriptions {
   @@index([status], map: "idx_user_subscriptions_status")
   @@index([trial_end_at], map: "idx_user_subscriptions_trial_end", where: raw("(trial_end_at IS NOT NULL)"))
   @@index([user_id], map: "idx_user_subscriptions_user_id")
+  @@unique([razorpay_autopay_id], map: "idx_user_subscriptions_autopay_id", where: raw("(razorpay_autopay_id IS NOT NULL)"))
+  @@schema("public")
+}
+
+/// Migration 111: which Razorpay Plan entity charges which of our plans, at
+/// which amount. Keyed by amount so a price edit mints a new Razorpay plan
+/// for new mandates while existing mandates keep their authorised price.
+/// Server-only: RLS on, zero policies.
+model razorpay_plan_map {
+  id                 String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plan_id            String             @db.Uuid
+  billing_cycle      String
+  amount_paise       BigInt
+  razorpay_plan_id   String             @unique
+  created_at         DateTime           @default(now()) @db.Timestamptz(6)
+  subscription_plans subscription_plans @relation(fields: [plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([plan_id, billing_cycle, amount_paise])
   @@schema("public")
 }
 
