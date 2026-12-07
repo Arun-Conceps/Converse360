@@ -22,3 +22,15 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// Android lint crashes (NoSuchMethodError in its JavaDoc parser) while
+// analysing some Flutter plugins' sources, which fails every release build.
+// Plugin code is not ours to lint; skip the release-time "vital" lint task
+// for plugin subprojects only. :app keeps its lint.
+subprojects {
+    if (name != "app") {
+        tasks.matching { it.name.startsWith("lintVital") }.configureEach {
+            enabled = false
+        }
+    }
+}

@@ -10,6 +10,26 @@ Design: `mobile-app-prototype.html`. Spec: `mobile-app-feature-spec.pdf`.
     flutter run --dart-define-from-file=env.json
     flutter analyze && flutter test
 
+### Staging build (Android)
+
+    cp env.json env.staging.json   # then set API_URL=http://143.110.250.207:7002, WEB_URL=http://143.110.250.207:7001
+    flutter build apk --release --dart-define-from-file=env.staging.json
+
+Staging is plain HTTP on an IP, so `res/xml/network_security_config.xml`
+permits cleartext to that one host only. Remove it once staging has TLS.
+APK downloads: http://143.110.250.207:7004/
+
+## Business pages (from the C2.0 handoff)
+
+The original five tabs stay (Home, Inbox, Contacts, Send, More). The handoff's
+features are pages opened from Home and More, in screens/c2/: My tasks,
+Team & access, Analytics, Plan & AI credits, Account health, Campaign
+reports, Audience, Send queue, Expert support. Home adds follow-ups, a
+this-week trend, a business snapshot (owner/admin), the latest campaign and
+shortcuts (screens/home_insights.dart). Figures come from live data only.
+SLA/CSAT, campaign approvals and support tickets have no backend yet, so
+those screens say so instead of faking it.
+
 ## Architecture
 
 - `lib/core` pure Dart: models, inbox rules (reply window, filters), API client.

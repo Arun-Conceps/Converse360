@@ -57,6 +57,37 @@ class MoreScreen extends ConsumerWidget {
               canSwitch: a.workspaces.length > 1,
               onTap: () => context.push('/select-workspace'),
             ),
+            if (w?.role == 'owner' || w?.role == 'admin') ...[
+              const _SectionTitle('Business'),
+              _Group(
+                children: [
+                _Row(
+                  icon: Icons.groups_outlined,
+                  title: 'Team & access',
+                  subtitle: 'Invite people, change roles',
+                  onTap: () => context.push('/team'),
+                ),
+                _Row(
+                  icon: Icons.bar_chart_rounded,
+                  title: 'Analytics',
+                  subtitle: 'Conversations, channels, agents',
+                  onTap: () => context.push('/analytics'),
+                ),
+                _Row(
+                  icon: Icons.credit_card_outlined,
+                  title: 'Plan & AI credits',
+                  subtitle: 'Subscription, seats and credit balance',
+                  onTap: () => context.push('/plan'),
+                ),
+                _Row(
+                  icon: Icons.monitor_heart_outlined,
+                  title: 'Account health',
+                  subtitle: 'WhatsApp number, templates, AI, billing',
+                  onTap: () => context.push('/health'),
+                ),
+                ],
+              ),
+            ],
             const _SectionTitle('Sales & CRM'),
             _Group(
               children: [
@@ -74,9 +105,38 @@ class MoreScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            const _SectionTitle('Campaigns'),
+            _Group(
+              children: [
+                _Row(
+                  icon: Icons.insights_outlined,
+                  title: 'Campaign reports',
+                  subtitle: 'Delivered, read and replied',
+                  onTap: () => context.push('/reports'),
+                ),
+                _Row(
+                  icon: Icons.groups_2_outlined,
+                  title: 'Audience',
+                  subtitle: 'Reachable contacts, opt-outs, segments',
+                  onTap: () => context.push('/audience'),
+                ),
+                _Row(
+                  icon: Icons.fact_check_outlined,
+                  title: 'Send queue',
+                  subtitle: 'Scheduled and sending broadcasts',
+                  onTap: () => context.push('/approvals'),
+                ),
+              ],
+            ),
             const _SectionTitle('Messaging'),
             _Group(
               children: [
+                _Row(
+                  icon: Icons.task_alt,
+                  title: 'My tasks',
+                  subtitle: 'Chats waiting on your reply',
+                  onTap: () => context.push('/tasks'),
+                ),
                 _Row(
                   icon: Icons.notifications_none,
                   title: 'Notifications',
@@ -105,6 +165,17 @@ class MoreScreen extends ConsumerWidget {
                   title: 'AI agents',
                   subtitle: 'Status, mode and channels',
                   onTap: () => context.push('/tools?tab=3'),
+                ),
+              ],
+            ),
+            const _SectionTitle('Help'),
+            _Group(
+              children: [
+                _Row(
+                  icon: Icons.support_agent,
+                  title: 'Expert support',
+                  subtitle: 'Ask the Converse360 team for help',
+                  onTap: () => context.push('/support'),
                 ),
               ],
             ),
@@ -166,7 +237,7 @@ class MoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             const Center(
               child: Text(
-                'Converse360 · version 0.1.0',
+                'Converse360 · version 1.1.0',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),

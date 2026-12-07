@@ -8,6 +8,7 @@ import '../state/auth.dart';
 import '../state/data.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
+import 'home_insights.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -63,8 +64,11 @@ class HomeScreen extends ConsumerWidget {
               ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () async =>
-                    ref.refresh(conversationsProvider.future),
+                onRefresh: () async {
+                  refreshHomeInsights(ref);
+                  ref.invalidate(conversationsProvider);
+                  await ref.read(conversationsProvider.future);
+                },
                 // Bottom inset = the floating nav bar, which the page scrolls behind.
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(
@@ -106,6 +110,7 @@ class HomeScreen extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    const HomeFollowUps(),
                     SectionLabel(
                       'Needs attention',
                       trailing: attention.isEmpty
@@ -141,6 +146,7 @@ class HomeScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
+                    const HomeInsights(),
                   ],
                 ),
               ),

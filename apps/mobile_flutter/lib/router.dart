@@ -3,6 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'screens/billing_screen.dart';
+import 'screens/c2/analytics_screen.dart';
+import 'screens/c2/campaign_screens.dart';
+import 'screens/c2/credits_screen.dart';
+import 'screens/c2/health_screen.dart';
+import 'screens/c2/plan_screen.dart';
+import 'screens/c2/support_screen.dart';
+import 'screens/c2/tasks_screen.dart';
+import 'screens/c2/team_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/contact_screen.dart';
 import 'screens/contacts_screen.dart';
@@ -92,6 +100,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const NotificationsScreen(),
       ),
       GoRoute(path: '/billing', builder: (_, _) => const BillingScreen()),
+      // Business, campaign and help pages (opened from Home and More).
+      GoRoute(path: '/tasks', builder: (_, _) => const TasksScreen()),
+      GoRoute(path: '/team', builder: (_, _) => const TeamScreen()),
+      GoRoute(path: '/analytics', builder: (_, _) => const AnalyticsScreen()),
+      GoRoute(path: '/plan', builder: (_, _) => const PlanScreen()),
+      GoRoute(path: '/credits', builder: (_, _) => const CreditsScreen()),
+      GoRoute(path: '/health', builder: (_, _) => const HealthScreen()),
+      GoRoute(path: '/support', builder: (_, _) => const SupportScreen()),
+      GoRoute(path: '/reports', builder: (_, _) => const ReportsScreen()),
+      GoRoute(path: '/audience', builder: (_, _) => const AudienceScreen()),
+      GoRoute(path: '/approvals', builder: (_, _) => const ApprovalsScreen()),
       GoRoute(
         path: '/quick-replies',
         builder: (_, _) => const QuickRepliesScreen(),

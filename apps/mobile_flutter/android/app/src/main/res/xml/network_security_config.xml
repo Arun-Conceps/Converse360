@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HTTPS everywhere, except the staging server, which serves the API and web
+     dashboard over plain HTTP on its IP. Remove the domain-config once staging
+     has a domain with TLS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">143.110.250.207</domain>
+    </domain-config>
+</network-security-config>
