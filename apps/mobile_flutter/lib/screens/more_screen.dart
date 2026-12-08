@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/config.dart';
-import '../core/inbox_logic.dart';
 import '../core/theme.dart';
 import '../state/access.dart';
 import '../state/app_lock.dart';
@@ -13,6 +12,8 @@ import '../state/data_c2.dart';
 import '../state/data_ops.dart';
 import '../ui/c2.dart' show AvailabilityDot;
 import '../ui/widgets.dart';
+import '../state/profile.dart';
+import 'profile_sheet.dart';
 
 /// More: a workspace header, then the menu grouped by what each item is for.
 /// One accent colour throughout; only Sign out is red, because it is the one
@@ -72,30 +73,30 @@ class MoreScreen extends ConsumerWidget {
               const _SectionTitle('Business'),
               _Group(
                 children: [
-                _Row(
-                  icon: Icons.groups_outlined,
-                  title: 'Team & access',
-                  subtitle: 'Invite people, change roles',
-                  onTap: () => context.push('/team'),
-                ),
-                _Row(
-                  icon: Icons.bar_chart_rounded,
-                  title: 'Analytics',
-                  subtitle: 'Conversations, channels, agents',
-                  onTap: () => context.push('/analytics'),
-                ),
-                _Row(
-                  icon: Icons.credit_card_outlined,
-                  title: 'Plan & AI credits',
-                  subtitle: 'Subscription, seats and credit balance',
-                  onTap: () => context.push('/plan'),
-                ),
-                _Row(
-                  icon: Icons.monitor_heart_outlined,
-                  title: 'Account health',
-                  subtitle: 'WhatsApp number, templates, AI, billing',
-                  onTap: () => context.push('/health'),
-                ),
+                  _Row(
+                    icon: Icons.groups_outlined,
+                    title: 'Team & access',
+                    subtitle: 'Invite people, change roles',
+                    onTap: () => context.push('/team'),
+                  ),
+                  _Row(
+                    icon: Icons.bar_chart_rounded,
+                    title: 'Analytics',
+                    subtitle: 'Conversations, channels, agents',
+                    onTap: () => context.push('/analytics'),
+                  ),
+                  _Row(
+                    icon: Icons.credit_card_outlined,
+                    title: 'Plan & AI credits',
+                    subtitle: 'Subscription, seats and credit balance',
+                    onTap: () => context.push('/plan'),
+                  ),
+                  _Row(
+                    icon: Icons.monitor_heart_outlined,
+                    title: 'Account health',
+                    subtitle: 'WhatsApp number, templates, AI, billing',
+                    onTap: () => context.push('/health'),
+                  ),
                 ],
               ),
             ],
@@ -125,60 +126,60 @@ class MoreScreen extends ConsumerWidget {
             ),
             if (showCampaigns) const _SectionTitle('Campaigns'),
             if (showCampaigns)
-            _Group(
-              children: [
-                _Row(
-                  icon: Icons.insights_outlined,
-                  title: 'Campaign reports',
-                  subtitle: 'Delivered, read and replied',
-                  onTap: () => context.push('/reports'),
-                ),
-                _Row(
-                  icon: Icons.groups_2_outlined,
-                  title: 'Audience',
-                  subtitle: 'Reachable contacts, opt-outs, segments',
-                  onTap: () => context.push('/audience'),
-                ),
-                _Row(
-                  icon: Icons.fact_check_outlined,
-                  title: 'Approvals & send queue',
-                  subtitle: 'Approve campaigns, see what is scheduled',
-                  onTap: () => context.push('/approvals'),
-                ),
-              ],
-            ),
+              _Group(
+                children: [
+                  _Row(
+                    icon: Icons.insights_outlined,
+                    title: 'Campaign reports',
+                    subtitle: 'Delivered, read and replied',
+                    onTap: () => context.push('/reports'),
+                  ),
+                  _Row(
+                    icon: Icons.groups_2_outlined,
+                    title: 'Audience',
+                    subtitle: 'Reachable contacts, opt-outs, segments',
+                    onTap: () => context.push('/audience'),
+                  ),
+                  _Row(
+                    icon: Icons.fact_check_outlined,
+                    title: 'Approvals & send queue',
+                    subtitle: 'Approve campaigns, see what is scheduled',
+                    onTap: () => context.push('/approvals'),
+                  ),
+                ],
+              ),
             if (showMessaging) const _SectionTitle('Messaging'),
             if (showMessaging)
-            _Group(
-              children: [
-                _AvailabilityRow(),
-                if (!access.manageTeam)
+              _Group(
+                children: [
+                  _AvailabilityRow(),
+                  if (!access.manageTeam)
+                    _Row(
+                      icon: Icons.speed,
+                      title: 'Service quality',
+                      subtitle: 'Response times and CSAT',
+                      onTap: () => context.push('/analytics'),
+                    ),
                   _Row(
-                    icon: Icons.speed,
-                    title: 'Service quality',
-                    subtitle: 'Response times and CSAT',
-                    onTap: () => context.push('/analytics'),
+                    icon: Icons.task_alt,
+                    title: 'My tasks',
+                    subtitle: 'Chats waiting on your reply',
+                    onTap: () => context.push('/tasks'),
                   ),
-                _Row(
-                  icon: Icons.task_alt,
-                  title: 'My tasks',
-                  subtitle: 'Chats waiting on your reply',
-                  onTap: () => context.push('/tasks'),
-                ),
-                _Row(
-                  icon: Icons.notifications_none,
-                  title: 'Notifications',
-                  subtitle: 'Assignments and @mentions',
-                  onTap: () => context.push('/notifications'),
-                ),
-                _Row(
-                  icon: Icons.bolt_outlined,
-                  title: 'Quick replies',
-                  subtitle: 'Saved replies for the / shortcut',
-                  onTap: () => context.push('/quick-replies'),
-                ),
-              ],
-            ),
+                  _Row(
+                    icon: Icons.notifications_none,
+                    title: 'Notifications',
+                    subtitle: 'Assignments and @mentions',
+                    onTap: () => context.push('/notifications'),
+                  ),
+                  _Row(
+                    icon: Icons.bolt_outlined,
+                    title: 'Quick replies',
+                    subtitle: 'Saved replies for the / shortcut',
+                    onTap: () => context.push('/quick-replies'),
+                  ),
+                ],
+              ),
             const _SectionTitle('Automation & AI'),
             _Group(
               children: [
@@ -300,7 +301,9 @@ class MoreScreen extends ConsumerWidget {
   }
 }
 
-class _Header extends StatelessWidget {
+/// The person and the workspace, on a white card: photo, name, email and
+/// role, an Edit profile button, and the workspace (tap to switch).
+class _Header extends ConsumerWidget {
   const _Header({
     required this.name,
     required this.email,
@@ -308,154 +311,107 @@ class _Header extends StatelessWidget {
     required this.canSwitch,
     required this.onTap,
   });
-  final String name;
+  final String name; // workspace name
   final String? email;
   final String role;
   final bool canSwitch;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(myProfileProvider).value;
     final roleLabel = role.isEmpty
         ? ''
         : '${role[0].toUpperCase()}${role.substring(1)}';
     return Container(
-      decoration: BoxDecoration(
-        gradient: kBrandGradient,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: C.accent.withValues(alpha: 0.25),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              spacing: 14,
-              children: [
-                Container(
-                  width: 54,
-                  height: 54,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    initials(name.isEmpty ? '?' : name),
-                    style: const TextStyle(
-                      color: C.accent,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 3,
-                    children: [
-                      Text(
-                        'Workspace',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.75),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.4,
-                        ),
+      decoration: cardDecoration(radius: 24),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            spacing: 14,
+            children: [
+              const ProfileAvatar(size: 62),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      p?.displayName ?? (email ?? ''),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: C.fg,
                       ),
+                    ),
+                    if (email != null)
                       Text(
-                        name,
+                        email!,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
+                        style: const TextStyle(fontSize: 13, color: C.muted),
+                      ),
+                    if (roleLabel.isNotEmpty)
+                      Container(
+                        margin: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: C.accentSoft,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          roleLabel,
+                          style: const TextStyle(
+                            color: C.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                      if (email != null && email != name)
-                        Text(
-                          email!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      if (roleLabel.isNotEmpty)
-                        Container(
-                          margin: const EdgeInsets.only(top: 4),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 4,
-                            children: [
-                              const Icon(
-                                Icons.verified_user_outlined,
-                                size: 13,
-                                color: Colors.white,
-                              ),
-                              Text(
-                                roleLabel,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
-                if (canSwitch)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 4,
-                      children: [
-                        Icon(Icons.swap_horiz, size: 16, color: C.accent),
-                        Text(
-                          'Switch',
-                          style: TextStyle(
-                            color: C.accent,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => showEditProfile(context),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit profile'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: C.fg,
+              minimumSize: const Size.fromHeight(44),
+              side: const BorderSide(color: Color(0xFFE1E6EC)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-        ),
+          const SizedBox(height: 4),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: const Icon(Icons.business_outlined, color: C.muted),
+            title: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              canSwitch ? 'Workspace · tap to switch' : 'Workspace',
+            ),
+            trailing: canSwitch ? const Icon(Icons.swap_horiz) : null,
+            onTap: canSwitch ? onTap : null,
+          ),
+        ],
       ),
     );
   }
@@ -576,7 +532,6 @@ class _Row extends StatelessWidget {
   }
 }
 
-
 /// The caller's presence in THIS workspace (online / away / busy / offline).
 class _AvailabilityRow extends ConsumerWidget {
   @override
@@ -586,21 +541,28 @@ class _AvailabilityRow extends ConsumerWidget {
       final chosen = await showModalBottomSheet<String>(
         context: context,
         builder: (c) => SafeArea(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('Your status',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            ),
-            for (final e in availabilityLabels.entries)
-              ListTile(
-                leading: AvailabilityDot(e.key, size: 14),
-                title: Text(e.value),
-                trailing: e.key == v ? const Icon(Icons.check, color: C.accent) : null,
-                onTap: () => Navigator.pop(c, e.key),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Your status',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
               ),
-            const SizedBox(height: 8),
-          ]),
+              for (final e in availabilityLabels.entries)
+                ListTile(
+                  leading: AvailabilityDot(e.key, size: 14),
+                  title: Text(e.value),
+                  trailing: e.key == v
+                      ? const Icon(Icons.check, color: C.accent)
+                      : null,
+                  onTap: () => Navigator.pop(c, e.key),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       );
       if (chosen == null || chosen == v) return;
@@ -611,7 +573,8 @@ class _AvailabilityRow extends ConsumerWidget {
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Could not update your status: $e')));
+            SnackBar(content: Text('Could not update your status: $e')),
+          );
         }
       }
     }

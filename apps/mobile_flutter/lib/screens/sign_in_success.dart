@@ -38,7 +38,7 @@ Future<void> showSignInSuccess(BuildContext context, RoleView? view) {
     backgroundColor: Colors.white,
     showDragHandle: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
     builder: (_) => _SuccessSheet(name: greetingName(), view: view),
   );
@@ -59,6 +59,15 @@ class _SuccessSheetState extends State<_SuccessSheet>
     duration: const Duration(milliseconds: 900),
   )..forward();
 
+  // No button: the sheet closes itself after a moment (or on a tap/swipe).
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 2200), () {
+      if (mounted) Navigator.of(context).maybePop();
+    });
+  }
+
   @override
   void dispose() {
     _c.dispose();
@@ -72,12 +81,12 @@ class _SuccessSheetState extends State<_SuccessSheet>
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 200,
+              height: 120,
               child: AnimatedBuilder(
                 animation: _c,
                 builder: (_, _) => CustomPaint(
@@ -86,16 +95,16 @@ class _SuccessSheetState extends State<_SuccessSheet>
                     child: Transform.scale(
                       scale: 0.4 + 0.6 * pop.value,
                       child: Container(
-                        width: 150,
-                        height: 150,
+                        width: 92,
+                        height: 92,
                         alignment: Alignment.center,
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
                           color: Color(0xFFE3F8EA),
                         ),
                         child: Container(
-                          width: 118,
-                          height: 118,
+                          width: 70,
+                          height: 70,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: const Color(0xFF16A34A),
@@ -103,7 +112,7 @@ class _SuccessSheetState extends State<_SuccessSheet>
                               BoxShadow(
                                 color: const Color(0xFF16A34A)
                                     .withValues(alpha: 0.35),
-                                blurRadius: 30,
+                                blurRadius: 18,
                                 spreadRadius: 2,
                               ),
                             ],
@@ -111,7 +120,7 @@ class _SuccessSheetState extends State<_SuccessSheet>
                           child: const Icon(
                             Icons.check_rounded,
                             color: Colors.white,
-                            size: 66,
+                            size: 40,
                           ),
                         ),
                       ),
@@ -120,37 +129,23 @@ class _SuccessSheetState extends State<_SuccessSheet>
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 8),
             const Text(
               'Successful!',
               style: TextStyle(
-                fontSize: 30,
+                fontSize: 22,
                 fontWeight: FontWeight.w900,
                 color: C.fg,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Text(
               'Welcome back, ${widget.name}.\n${widget.view == null ? 'You are signed in and ready to go.' : 'You are signed in to ${widget.view!.label} and ready to go.'}',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16, height: 1.5, color: C.muted),
-            ),
-            const SizedBox(height: 26),
-            SizedBox(
-              width: double.infinity,
-              height: 58,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF1C1F24),
-                  foregroundColor: Colors.white,
-                  shape: const StadiumBorder(),
-                  textStyle: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Go to dashboard'),
+              style: const TextStyle(
+                fontSize: 14.5,
+                height: 1.45,
+                color: C.muted,
               ),
             ),
           ],
@@ -178,15 +173,15 @@ class _Confetti extends CustomPainter {
     final rnd = math.Random(7);
     for (var i = 0; i < 22; i++) {
       final angle = rnd.nextDouble() * math.pi * 2;
-      final dist = (90 + rnd.nextDouble() * 80) * t;
+      final dist = (54 + rnd.nextDouble() * 60) * t;
       final p =
           c + Offset(math.cos(angle) * dist, math.sin(angle) * dist * 0.62);
       final paint = Paint()
         ..color = _colors[i % _colors.length].withValues(alpha: t.clamp(0, 1))
         ..strokeCap = StrokeCap.round
-        ..strokeWidth = 4;
+        ..strokeWidth = 3;
       if (i.isEven) {
-        canvas.drawCircle(p, 4, paint);
+        canvas.drawCircle(p, 3, paint);
       } else {
         final r = rnd.nextDouble() * math.pi;
         canvas.drawLine(p, p + Offset(math.cos(r) * 8, math.sin(r) * 8), paint);

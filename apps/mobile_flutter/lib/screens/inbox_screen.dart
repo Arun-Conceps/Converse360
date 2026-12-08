@@ -45,16 +45,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 style: const TextStyle(
                     fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
         ]),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(0),
-          child: Container(height: 1, color: C.line),
-        ),
       ),
       body: Column(children: [
         SearchField(
             hint: 'Search chats', onChanged: (v) => setState(() => _q = v)),
         Container(
-          color: C.surface,
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
           child: Row(spacing: 6, children: [
             for (final f in InboxFilter.values)
@@ -63,6 +58,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 selected: _filter == f,
                 onSelected: (_) => setState(() => _filter = f),
                 selectedColor: C.accent,
+                backgroundColor: Colors.white,
                 labelStyle: TextStyle(
                     fontSize: 12.5,
                     color: _filter == f ? Colors.white : C.muted),
@@ -115,11 +111,12 @@ class _ConversationTile extends StatelessWidget {
     final name = contactName(c.contact);
     return InkWell(
       onTap: () => context.push('/chat/${c.id}'),
+      borderRadius: BorderRadius.circular(18),
       child: Container(
         constraints: const BoxConstraints(minHeight: kHit),
+        margin: const EdgeInsets.fromLTRB(12, 5, 12, 5),
         padding: const EdgeInsets.all(12),
-        decoration: const BoxDecoration(
-            color: C.surface, border: Border(bottom: BorderSide(color: C.line))),
+        decoration: cardDecoration(radius: 18),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
           AppAvatar(name),
           Expanded(
