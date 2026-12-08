@@ -183,6 +183,7 @@ export class AccountController {
         availability: true,
         availability_at: true,
         suspended_at: true,
+        capabilities: true,
       },
       orderBy: { created_at: 'asc' },
     });
@@ -214,6 +215,7 @@ export class AccountController {
           availability: r.availability,
           availability_at: r.availability_at,
           suspended_at: r.suspended_at,
+          capabilities: r.capabilities,
         };
       });
 

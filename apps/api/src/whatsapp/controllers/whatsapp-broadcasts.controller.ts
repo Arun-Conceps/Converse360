@@ -10,6 +10,7 @@ import {
   UseGuards,
   Logger,
   Put,
+  ForbiddenException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { RequiresEntitlement } from '../../subscription/guards/entitlement.guard';
@@ -25,6 +26,11 @@ import {
 } from '../services/dashboard-broadcast.service';
 import { BroadcastScheduleService } from '../queues/broadcast-schedule.service';
 import { BroadcastApprovalService } from '../services/broadcast-approval.service';
+import {
+  canApproveCampaigns,
+  canCreateCampaigns,
+  loadCapabilities,
+} from '../../account/capabilities.util';
 import type {
   ApprovalMode,
   CampaignPolicy,
@@ -61,6 +67,36 @@ export class WhatsappBroadcastsController {
     private readonly schedule: BroadcastScheduleService,
     private readonly approvals: BroadcastApprovalService,
   ) {}
+
+  /**
+   * The C2.0 permission matrix (migration 114): campaigns are created by
+   * Management or a granted Campaign Manager — agents NOT by default — and
+   * approved by Management or a granted approver. Labels never grant
+   * access; this check does.
+   */
+  private async assertCan(
+    what: 'create' | 'approve',
+    account: SupabaseAccountContext,
+  ): Promise<void> {
+    const caps = await loadCapabilities(
+      this.prisma,
+      account.accountId,
+      account.userId,
+    );
+    const ok =
+      what === 'create'
+        ? canCreateCampaigns(account.role, caps)
+        : canApproveCampaigns(account.role, caps);
+    if (!ok) {
+      throw new ForbiddenException({
+        error:
+          what === 'create'
+            ? 'Creating campaigns needs the Campaign Manager permission. Ask an admin to grant it.'
+            : 'Approving campaigns needs an admin or the Campaign approver permission.',
+        code: 'missing_capability',
+      });
+    }
+  }
 
   // ---- Campaign approval (migration 112) --------------------------------
   // Under `broadcast-approvals/` rather than `broadcasts/...` so a static
@@ -139,13 +175,15 @@ export class WhatsappBroadcastsController {
     return { events: await this.approvals.history(account.accountId, id) };
   }
 
-  /** POST /whatsapp/broadcast-approvals/:id/approve — admin+. */
+  /** POST /whatsapp/broadcast-approvals/:id/approve — admin+ or a
+   *  campaign_approver (migration 114). */
   @Post('broadcast-approvals/:id/approve')
-  @RequireRole('admin')
+  @RequireRole('agent')
   async approve(
     @CurrentAccount() account: SupabaseAccountContext,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
+    await this.assertCan('approve', account);
     const r = await this.approvals.approve(
       account.accountId,
       account.userId,
@@ -154,14 +192,16 @@ export class WhatsappBroadcastsController {
     return { id, status: r.status };
   }
 
-  /** POST /whatsapp/broadcast-approvals/:id/reject — admin+. */
+  /** POST /whatsapp/broadcast-approvals/:id/reject — admin+ or a
+   *  campaign_approver (migration 114). */
   @Post('broadcast-approvals/:id/reject')
-  @RequireRole('admin')
+  @RequireRole('agent')
   async reject(
     @CurrentAccount() account: SupabaseAccountContext,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { reason?: string },
   ) {
+    await this.assertCan('approve', account);
     await this.approvals.reject(
       account.accountId,
       account.userId,
@@ -197,6 +237,7 @@ export class WhatsappBroadcastsController {
     },
     @Res() res: Response,
   ) {
+    await this.assertCan('create', account);
     const scheduledAt = body?.scheduled_at ? new Date(body.scheduled_at) : null;
     const { id, totalRecipients, status } =
       await this.broadcasts.createAndQueue(account.accountId, account.userId, {
@@ -230,6 +271,7 @@ export class WhatsappBroadcastsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Res() res: Response,
   ) {
+    await this.assertCan('create', account);
     const before = await this.prisma.broadcasts.findFirst({
       where: { id, account_id: account.accountId },
       select: { status: true },

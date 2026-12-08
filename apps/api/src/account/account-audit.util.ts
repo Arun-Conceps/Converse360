@@ -8,6 +8,7 @@ export type AccountAuditAction =
   | 'member.removed'
   | 'member.suspended'
   | 'member.reactivated'
+  | 'member.capabilities_changed'
   | 'campaign_policy.updated';
 
 /**

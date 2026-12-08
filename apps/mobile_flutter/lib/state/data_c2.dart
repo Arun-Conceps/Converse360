@@ -25,6 +25,7 @@ class Member {
     this.joinedAt,
     this.availability = 'online',
     this.suspendedAt,
+    this.capabilities = const [],
   });
   final String userId;
   final String name;
@@ -36,6 +37,9 @@ class Member {
   /// Migration 113: a paused membership. Null = active.
   final DateTime? suspendedAt;
   bool get suspended => suspendedAt != null;
+  /// Migration 114: extra permissions on an agent membership
+  /// (campaign_manager, campaign_approver).
+  final List<String> capabilities;
 
   factory Member.fromJson(Map<String, dynamic> j) {
     final name = (j['full_name'] as String?)?.trim() ?? '';
@@ -48,6 +52,9 @@ class Member {
       joinedAt: DateTime.tryParse('${j['joined_at']}'),
       availability: (j['availability'] as String?) ?? 'online',
       suspendedAt: DateTime.tryParse('${j['suspended_at']}'),
+      capabilities: [
+        for (final c in (j['capabilities'] as List? ?? const [])) '$c'
+      ],
     );
   }
 }

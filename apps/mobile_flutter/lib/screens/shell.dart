@@ -3,7 +3,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme.dart';
+import '../state/access.dart';
 import '../state/data.dart';
+
+/// Branch order in router.dart. The bar shows five of them, chosen by the
+/// role view (C2.0 handoff section 3); the rest stay reachable from Home
+/// and More.
+abstract final class Branch {
+  static const home = 0,
+      inbox = 1,
+      contacts = 2,
+      tasks = 3,
+      team = 4,
+      analytics = 5,
+      billing = 6,
+      campaigns = 7,
+      audience = 8,
+      reports = 9,
+      more = 10;
+}
+
+/// Pure: the five tabs of a role view, as branch indexes.
+List<int> tabsFor(RoleView v) => switch (v) {
+      RoleView.management => const [
+          Branch.home, Branch.team, Branch.analytics, Branch.billing, Branch.more],
+      RoleView.agent => const [
+          Branch.home, Branch.inbox, Branch.contacts, Branch.tasks, Branch.more],
+      RoleView.campaign => const [
+          Branch.home, Branch.campaigns, Branch.audience, Branch.reports, Branch.more],
+    };
 
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
@@ -14,6 +42,28 @@ class AppShell extends ConsumerWidget {
     final unread = ref.watch(conversationsProvider).value
             ?.fold<int>(0, (a, c) => a + c.unreadCount) ??
         0;
+    final view = ref.watch(roleViewProvider);
+    final tabs = tabsFor(view);
+    NavItem item(int b) => switch (b) {
+          Branch.home => const NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
+          Branch.inbox => NavItem(Icons.chat_bubble_outline, Icons.chat_bubble_rounded,
+              'Inbox', badge: unread),
+          Branch.contacts =>
+            const NavItem(Icons.people_outline, Icons.people_rounded, 'Contacts'),
+          Branch.tasks => const NavItem(Icons.task_alt_outlined, Icons.task_alt, 'Tasks'),
+          Branch.team => const NavItem(Icons.groups_outlined, Icons.groups_rounded, 'Team'),
+          Branch.analytics =>
+            const NavItem(Icons.bar_chart_outlined, Icons.bar_chart_rounded, 'Analytics'),
+          Branch.billing =>
+            const NavItem(Icons.credit_card_outlined, Icons.credit_card, 'Billing'),
+          Branch.campaigns =>
+            const NavItem(Icons.campaign_outlined, Icons.campaign_rounded, 'Campaigns'),
+          Branch.audience =>
+            const NavItem(Icons.groups_2_outlined, Icons.groups_2, 'Audience'),
+          Branch.reports =>
+            const NavItem(Icons.insights_outlined, Icons.insights, 'Reports'),
+          _ => const NavItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'More'),
+        };
     // extendBody: pages scroll BEHIND the floating bar, so there is no grey
     // band around it. Scaffold then reports the bar's height as the body's
     // bottom padding, which lists add to their own (see Home / More).
@@ -21,16 +71,12 @@ class AppShell extends ConsumerWidget {
       extendBody: true,
       body: shell,
       bottomNavigationBar: FloatingNavBar(
-        index: shell.currentIndex,
-        onTap: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-        items: [
-          const NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
-          NavItem(Icons.chat_bubble_outline, Icons.chat_bubble_rounded, 'Inbox',
-              badge: unread),
-          const NavItem(Icons.people_outline, Icons.people_rounded, 'Contacts'),
-          const NavItem(Icons.campaign_outlined, Icons.campaign_rounded, 'Send'),
-          const NavItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'More'),
-        ],
+        // A branch outside this view's five (opened from Home or More)
+        // highlights nothing rather than the wrong tab.
+        index: tabs.indexOf(shell.currentIndex),
+        onTap: (i) => shell.goBranch(tabs[i],
+            initialLocation: tabs[i] == shell.currentIndex),
+        items: [for (final b in tabs) item(b)],
       ),
     );
   }

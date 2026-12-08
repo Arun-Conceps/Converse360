@@ -9,6 +9,8 @@ import {
   HttpStatus,
   UseGuards,
   Logger,
+  Get,
+  Put,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -17,6 +19,11 @@ import { CurrentAccount } from '../../auth/decorators/current-account.decorator'
 import type { SupabaseAccountContext } from '../../auth/types/account-context.type';
 import { RequireRole } from '../../auth/decorators/require-role.decorator';
 import { canSuspend, recordAccountAudit } from '../account-audit.util';
+import {
+  canApproveCampaigns,
+  canCreateCampaigns,
+  cleanCapabilities,
+} from '../capabilities.util';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -156,6 +163,114 @@ export class AccountMembersController {
       summary: 'Removed from the workspace',
     });
     return res.status(HttpStatus.OK).json({ ok: true });
+  }
+
+  /**
+   * GET /account/my-access — what the CALLER may do in this workspace, for
+   * the mobile app's role views (C2.0 handoff section 2). Advisory for the
+   * client; every route re-checks on the server.
+   */
+  @Get('my-access')
+  async myAccess(@CurrentAccount() account: SupabaseAccountContext) {
+    const m = await this.prisma.account_members.findUnique({
+      where: {
+        account_id_user_id: {
+          account_id: account.accountId,
+          user_id: account.userId,
+        },
+      },
+      select: { capabilities: true },
+    });
+    const caps = m?.capabilities ?? [];
+    const management = account.role === 'owner' || account.role === 'admin';
+    const createCampaigns = canCreateCampaigns(account.role, caps);
+    return {
+      role: account.role,
+      capabilities: caps,
+      can: {
+        manage_team: management,
+        billing: management,
+        create_campaigns: createCampaigns,
+        approve_campaigns: canApproveCampaigns(account.role, caps),
+        reply: account.role !== 'viewer',
+      },
+      // The workspaces (role views) this person may open, in menu order.
+      views: [
+        ...(management ? ['management'] : []),
+        'agent',
+        ...(createCampaigns ? ['campaign'] : []),
+      ],
+    };
+  }
+
+  /**
+   * PUT /account/members/:userId/capabilities  { capabilities: [...] }
+   * Grant or revoke Campaign Manager / Campaign approver (migration 114).
+   * Admin+. Never to yourself (nobody elevates their own access); the
+   * owner and admins already hold both, so a grant to them is refused as
+   * meaningless rather than silently stored.
+   */
+  @Put('members/:userId/capabilities')
+  @RequireRole('admin')
+  async setCapabilities(
+    @Param('userId') userId: string,
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Body() body: { capabilities?: unknown },
+    @Res() res: Response,
+  ) {
+    if (!UUID_RE.test(userId)) {
+      return res
+        .status(HttpStatus.BAD_REQUEST)
+        .json({ error: 'Invalid user id' });
+    }
+    if (userId === account.userId) {
+      return res
+        .status(HttpStatus.FORBIDDEN)
+        .json({ error: 'You cannot change your own permissions.' });
+    }
+    const caps = cleanCapabilities(body?.capabilities);
+    if (!caps) {
+      return res.status(HttpStatus.BAD_REQUEST).json({
+        error:
+          "capabilities must be a list of 'campaign_manager', 'campaign_approver'",
+      });
+    }
+    const target = await this.prisma.account_members.findUnique({
+      where: {
+        account_id_user_id: { account_id: account.accountId, user_id: userId },
+      },
+      select: { role: true, capabilities: true },
+    });
+    if (!target) {
+      return res
+        .status(HttpStatus.NOT_FOUND)
+        .json({ error: 'Member not found' });
+    }
+    if (target.role === 'owner' || target.role === 'admin') {
+      return res.status(HttpStatus.BAD_REQUEST).json({
+        error: 'Owners and admins already have every campaign permission.',
+      });
+    }
+    if (target.role === 'viewer' && caps.length > 0) {
+      return res.status(HttpStatus.BAD_REQUEST).json({
+        error: 'Viewers are read-only. Make them an agent first.',
+      });
+    }
+    await this.prisma.account_members.update({
+      where: {
+        account_id_user_id: { account_id: account.accountId, user_id: userId },
+      },
+      data: { capabilities: caps },
+    });
+    await recordAccountAudit(this.prisma, {
+      accountId: account.accountId,
+      actorUserId: account.userId,
+      action: 'member.capabilities_changed',
+      targetUserId: userId,
+      summary: `Permissions: ${caps.length ? caps.join(', ') : 'none'}`,
+      detail: { from: target.capabilities, to: caps },
+    });
+    return res.status(HttpStatus.OK).json({ ok: true, capabilities: caps });
   }
 
   /**
