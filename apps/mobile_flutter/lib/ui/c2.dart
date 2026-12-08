@@ -118,14 +118,14 @@ class Kpi extends StatelessWidget {
                             height: 1,
                             fontWeight: FontWeight.w800)),
                 Text(label,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 12,
                         height: 1.3,
                         color: C.muted,
                         fontWeight: FontWeight.w500)),
                 if (hint != null)
                   Text(hint!,
-                      style: const TextStyle(fontSize: 11, color: C.warn)),
+                      style: TextStyle(fontSize: 11, color: C.warn)),
               ],
             ),
           ),
@@ -163,7 +163,7 @@ class Bars extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   Text(values[i] == 0 ? '' : fmtInt(values[i]),
-                      style: const TextStyle(fontSize: 10, color: C.muted)),
+                      style: TextStyle(fontSize: 10, color: C.muted)),
                   const SizedBox(height: 3),
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 350),
@@ -179,7 +179,7 @@ class Bars extends StatelessWidget {
                   Text(labels[i],
                       maxLines: 1,
                       overflow: TextOverflow.clip,
-                      style: const TextStyle(fontSize: 10.5, color: C.muted)),
+                      style: TextStyle(fontSize: 10.5, color: C.muted)),
                 ],
               ),
             ),
@@ -214,7 +214,7 @@ class KeyValueRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Row(children: [
           Expanded(
-              child: Text(label, style: const TextStyle(color: C.muted))),
+              child: Text(label, style: TextStyle(color: C.muted))),
           trailing ??
               Text(value ?? '—',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -238,7 +238,7 @@ class Callout extends StatelessWidget {
               Icon(icon, size: 16, color: C.muted),
               Expanded(
                 child: Text(text,
-                    style: const TextStyle(fontSize: 12, color: C.muted)),
+                    style: TextStyle(fontSize: 12, color: C.muted)),
               ),
             ]),
       );
@@ -332,14 +332,14 @@ class MenuRow extends StatelessWidget {
                         Text(subtitle!,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: C.muted, fontSize: 12.5)),
                     ]),
               ),
               trailing ??
                   (onTap == null
                       ? const SizedBox.shrink()
-                      : const Icon(Icons.chevron_right,
+                      : Icon(Icons.chevron_right,
                           color: C.muted, size: 22)),
             ]),
           ),
@@ -381,7 +381,7 @@ class AsyncSection<T> extends StatelessWidget {
           child: Column(spacing: 8, children: [
             Text('Could not load this: $e',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: C.muted)),
+                style: TextStyle(color: C.muted)),
             TextButton(onPressed: onRetry, child: const Text('Try again')),
           ]),
         ),

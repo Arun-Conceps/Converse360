@@ -315,7 +315,7 @@ class _StageColumn extends StatelessWidget {
                             style: const TextStyle(
                                 fontSize: 17, fontWeight: FontWeight.w700)),
                         Text('Stage $step of $steps',
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: C.muted, fontSize: 12)),
                       ]),
                 ),
@@ -345,7 +345,7 @@ class _StageColumn extends StatelessWidget {
                       Icon(Icons.inbox_outlined,
                           size: 44, color: C.muted.withValues(alpha: 0.5)),
                       const SizedBox(height: 10),
-                      const Text('No deals in this stage',
+                      Text('No deals in this stage',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               color: C.muted, fontWeight: FontWeight.w500)),
@@ -421,13 +421,13 @@ class _DealCard extends StatelessWidget {
                                       fontWeight: FontWeight.w700)),
                               if (who != null)
                                 Row(spacing: 4, children: [
-                                  const Icon(Icons.person_outline,
+                                  Icon(Icons.person_outline,
                                       size: 14, color: C.muted),
                                   Flexible(
                                     child: Text(who,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             color: C.muted, fontSize: 12.5)),
                                   ),
                                 ]),
@@ -464,7 +464,7 @@ class _DealCard extends StatelessWidget {
                                       label: next!.name,
                                       back: false,
                                       primary: true,
-                                      color: color,
+                                      tint: color,
                                       onTap: () => onMove(next!)),
                                 ),
                             ]),
@@ -501,12 +501,13 @@ class _MoveButton extends StatelessWidget {
     required this.back,
     required this.onTap,
     this.primary = false,
-    this.color = C.accent,
+    this.tint,
   });
   final String label;
   final bool back;
   final bool primary;
-  final Color color;
+  final Color? tint;
+  Color get color => tint ?? C.accent;
   final VoidCallback onTap;
 
   @override

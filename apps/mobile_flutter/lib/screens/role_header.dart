@@ -43,7 +43,7 @@ class RoleHeader extends ConsumerWidget {
                       greeting,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         color: C.muted,
                         fontWeight: FontWeight.w500,
@@ -53,7 +53,7 @@ class RoleHeader extends ConsumerWidget {
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 19,
                         color: C.fg,
                         fontWeight: FontWeight.w800,
@@ -81,7 +81,7 @@ class LogoPill extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFE4E8EE)),
+      border: Border.all(color: C.border),
     ),
     child: const BrandWordmark(width: 96),
   );
@@ -124,7 +124,7 @@ Future<void> showRolePicker(BuildContext context, WidgetRef ref) async {
               ),
               subtitle: Text(v.blurb),
               trailing: v == current
-                  ? const Icon(Icons.check_circle, color: C.accent)
+                  ? Icon(Icons.check_circle, color: C.accent)
                   : null,
               onTap: () => Navigator.pop(c, v),
             ),

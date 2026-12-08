@@ -37,7 +37,7 @@ class SupportScreen extends ConsumerWidget {
       body: TabPage(
         onRefresh: () => ref.refresh(ticketsProvider.future),
         children: [
-          const HeroCard(
+          HeroCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Headline('Expert help,\nright where you are.'),
               SizedBox(height: 6),
@@ -305,7 +305,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                                 if (e.body != null && e.body!.isNotEmpty)
                                   Text(e.body!),
                                 Text(fmtDate(e.at),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: C.muted, fontSize: 11)),
                               ]),
                         ),

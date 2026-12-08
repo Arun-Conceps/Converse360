@@ -68,7 +68,7 @@ Future<void> showCampaignReport(BuildContext context, Broadcast b) {
         StatusChip(b.status),
       ]),
       Text('Template ${b.templateName} · ${fmtDate(b.scheduledAt ?? b.createdAt)}',
-          style: const TextStyle(color: C.muted, fontSize: 12.5)),
+          style: TextStyle(color: C.muted, fontSize: 12.5)),
       const SizedBox(height: 14),
       SoftCard(
         child: Bars(
@@ -116,10 +116,10 @@ class AudienceScreen extends ConsumerWidget {
             onRetry: () => ref.invalidate(audienceStatsProvider),
             data: (s) => HeroCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Audience database',
+                Text('Audience database',
                     style: TextStyle(color: C.muted, fontSize: 12)),
                 Headline(fmtInt(s.total)),
-                const Text(
+                Text(
                     'Contacts in this workspace. Eligibility is re-checked when a campaign sends.',
                     style: TextStyle(color: C.muted, fontSize: 12)),
                 const SizedBox(height: 12),
@@ -193,7 +193,7 @@ class ReportsScreen extends ConsumerWidget {
                     const ['Target', 'Sent', 'Delivered', 'Read', 'Replied'],
                   ),
                 ),
-                const SectionLabel('Campaigns',
+                SectionLabel('Campaigns',
                     trailing: Text('Tap to inspect',
                         style: TextStyle(color: C.muted, fontSize: 12))),
                 l.isEmpty
@@ -330,7 +330,7 @@ class ApprovalsScreen extends ConsumerWidget {
       builder: (c) => AlertDialog(
         title: Text(title),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(help, style: const TextStyle(color: C.muted, fontSize: 13)),
+          Text(help, style: TextStyle(color: C.muted, fontSize: 13)),
           const SizedBox(height: 10),
           TextField(
             controller: ctl,
@@ -385,7 +385,7 @@ class ApprovalsScreen extends ConsumerWidget {
                 title: 'Campaign approval',
                 subtitle: approvalModes[p.mode] ?? p.mode,
                 onTap: admin ? () => _pickMode(context, ref, p.mode) : null,
-                trailing: admin ? null : const Text('Set by admins',
+                trailing: admin ? null : Text('Set by admins',
                     style: TextStyle(color: C.muted, fontSize: 11)),
               ),
               MenuRow(
@@ -424,7 +424,7 @@ class ApprovalsScreen extends ConsumerWidget {
             data: (l) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SectionLabel('Waiting for approval',
                   trailing: Text('${l.length}',
-                      style: const TextStyle(color: C.muted, fontSize: 12))),
+                      style: TextStyle(color: C.muted, fontSize: 12))),
               if (l.isEmpty)
                 const EmptyState('No campaign is waiting for approval')
               else
@@ -469,7 +469,7 @@ class ApprovalsScreen extends ConsumerWidget {
                                 ),
                               ])
                             else
-                              const Text('An admin or owner approves this.',
+                              Text('An admin or owner approves this.',
                                   style: TextStyle(color: C.muted, fontSize: 12)),
                           ]),
                     ),
@@ -487,7 +487,7 @@ class ApprovalsScreen extends ConsumerWidget {
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 SectionLabel('Waiting to send',
                     trailing: Text('${queued.length}',
-                        style: const TextStyle(color: C.muted, fontSize: 12))),
+                        style: TextStyle(color: C.muted, fontSize: 12))),
                 queued.isEmpty
                     ? const EmptyState('Nothing is waiting to send')
                     : CampaignList(queued),

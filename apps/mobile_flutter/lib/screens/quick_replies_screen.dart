@@ -97,7 +97,7 @@ class QuickRepliesScreen extends ConsumerWidget {
                     trailing: canWrite && accountId != null
                         ? IconButton(
                             tooltip: 'Delete /${r.shortcut}',
-                            icon: const Icon(Icons.delete_outline, color: C.bad),
+                            icon: Icon(Icons.delete_outline, color: C.bad),
                             onPressed: () async {
                               await deleteQuickReply(accountId, r.id);
                               ref.invalidate(quickRepliesProvider);

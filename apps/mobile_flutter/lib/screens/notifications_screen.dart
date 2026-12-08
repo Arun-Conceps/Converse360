@@ -83,7 +83,7 @@ class NotificationsScreen extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(6, 20, 6, 8),
                     child: Text(g.key.toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: C.muted,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -151,7 +151,7 @@ class _TopBar extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Text('of $total',
-            style: const TextStyle(color: C.muted, fontSize: 12.5)),
+            style: TextStyle(color: C.muted, fontSize: 12.5)),
         const Spacer(),
         if (onMarkAll != null)
           TextButton.icon(
@@ -218,32 +218,32 @@ class _Row extends StatelessWidget {
                         Container(
                             width: 8,
                             height: 8,
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                                 color: C.accent, shape: BoxShape.circle)),
                     ]),
                     if (x.body != null && x.body!.trim().isNotEmpty)
                       Text(x.body!,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: C.muted, fontSize: 13, height: 1.35)),
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
                       child: Row(spacing: 6, children: [
                         Text(kind.$2,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: C.accent,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700)),
                         if (x.conversationId != null) ...[
-                          const Text('·',
+                          Text('·',
                               style: TextStyle(color: C.muted, fontSize: 11.5)),
-                          const Text('Open chat',
+                          Text('Open chat',
                               style: TextStyle(
                                   color: C.muted,
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600)),
-                          const Icon(Icons.chevron_right,
+                          Icon(Icons.chevron_right,
                               size: 15, color: C.muted),
                         ],
                       ]),
@@ -267,15 +267,15 @@ class _Empty extends StatelessWidget {
             Container(
               width: 72,
               height: 72,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                   color: C.accentSoft, shape: BoxShape.circle),
-              child: const Icon(Icons.notifications_none,
+              child: Icon(Icons.notifications_none,
                   size: 34, color: C.accent),
             ),
             const SizedBox(height: 4),
             const Text('No notifications yet',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            const Text('Assignments and @mentions show up here.',
+            Text('Assignments and @mentions show up here.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: C.muted, height: 1.4)),
           ]),

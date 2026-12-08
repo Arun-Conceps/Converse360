@@ -35,7 +35,7 @@ Future<void> showSignInSuccess(BuildContext context, RoleView? view) {
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    backgroundColor: Colors.white,
+    backgroundColor: C.surface,
     showDragHandle: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
@@ -130,7 +130,7 @@ class _SuccessSheetState extends State<_SuccessSheet>
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Successful!',
               style: TextStyle(
                 fontSize: 22,
@@ -142,7 +142,7 @@ class _SuccessSheetState extends State<_SuccessSheet>
             Text(
               'Welcome back, ${widget.name}.\n${widget.view == null ? 'You are signed in and ready to go.' : 'You are signed in to ${widget.view!.label} and ready to go.'}',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14.5,
                 height: 1.45,
                 color: C.muted,

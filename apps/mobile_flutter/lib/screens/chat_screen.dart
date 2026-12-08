@@ -337,8 +337,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             icon: const Icon(Icons.chevron_left, size: 28),
             onPressed: () => context.canPop() ? context.pop() : context.go('/inbox')),
         titleSpacing: 0,
-        title: Row(spacing: 10, children: [
-          AppAvatar(name, size: 34),
+        // Tap the person to see who they are (contact details).
+        title: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: c?.contact == null
+              ? null
+              : () => context.push('/contact/${c!.contact!.id}'),
+          child: Row(spacing: 10, children: [
+          AppAvatar(name, size: 38, channel: c?.channel),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name,
@@ -348,14 +354,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               Text(
                   c == null
                       ? ''
-                      : (c.assignedAgentId == null
-                          ? 'Unassigned'
-                          : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'),
-                  style: const TextStyle(
+                      : '${channelName(c.channel)} · ${c.assignedAgentId == null ? 'Unassigned' : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'}',
+                  style: TextStyle(
                       fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
             ]),
           ),
         ]),
+        ),
         actions: [
           Pill(c?.isClosed == true ? 'Closed' : 'Open',
               tone: c?.isClosed == true ? PillTone.plain : PillTone.ok),
@@ -465,7 +470,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
             child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(_error!, style: const TextStyle(color: C.bad))),
+                child: Text(_error!, style: TextStyle(color: C.bad))),
           ),
         if (!canWrite)
           const BannerStrip('You have read-only access in this workspace.')
@@ -532,10 +537,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(22),
-                            borderSide: const BorderSide(color: C.line)),
+                            borderSide: BorderSide(color: C.line)),
                         enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(22),
-                            borderSide: const BorderSide(color: C.line)),
+                            borderSide: BorderSide(color: C.line)),
                       ),
                     ),
                   ),
@@ -568,7 +573,7 @@ class _Suggestions extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
             color: C.surface, border: Border(top: BorderSide(color: C.line))),
         child: Column(mainAxisSize: MainAxisSize.min, children: children),
       );
@@ -601,7 +606,7 @@ class _Bubble extends StatelessWidget {
                     child: Image.network(m.mediaUrl!,
                         width: 220,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Text('Image unavailable',
+                        errorBuilder: (_, _, _) => Text('Image unavailable',
                             style: TextStyle(color: C.muted))),
                   ),
                 )
@@ -612,9 +617,9 @@ class _Bubble extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                      const Icon(Icons.attach_file, size: 16, color: C.accent),
+                      Icon(Icons.attach_file, size: 16, color: C.accent),
                       Text('Open ${m.contentType}',
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: C.accent, decoration: TextDecoration.underline)),
                     ]),
                   ),

@@ -44,7 +44,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           if (contacts.value != null)
             Text(
                 '${contacts.value!.length}${contacts.value!.length == 100 ? '+' : ''} people',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
         ]),
         actions: bellActions,
@@ -71,11 +71,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         child: Container(
                         constraints: const BoxConstraints(minHeight: kHit),
                         padding: const EdgeInsets.all(12),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                             color: C.surface,
                             border: Border(bottom: BorderSide(color: C.line))),
                         child: Row(spacing: 10, children: [
-                          AppAvatar(name),
+                          AppAvatar(name, channel: c.channel),
                           Expanded(
                             child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,7 +87,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                     Text(sub,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             color: C.muted, fontSize: 12.5)),
                                 ]),
                           ),

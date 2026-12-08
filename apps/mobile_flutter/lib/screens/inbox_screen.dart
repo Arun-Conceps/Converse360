@@ -43,7 +43,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           const Text('Inbox'),
           if (auth.workspace != null)
             Text(auth.workspace!.name,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
         ]),
         actions: bellActions,
@@ -60,12 +60,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 selected: _filter == f,
                 onSelected: (_) => setState(() => _filter = f),
                 selectedColor: C.accent,
-                backgroundColor: Colors.white,
+                backgroundColor: C.surface,
                 labelStyle: TextStyle(
                     fontSize: 12.5,
                     color: _filter == f ? Colors.white : C.muted),
                 showCheckmark: false,
-                shape: const StadiumBorder(side: BorderSide(color: C.line)),
+                shape: StadiumBorder(side: BorderSide(color: C.line)),
               ),
           ]),
         ),
@@ -120,7 +120,7 @@ class _ConversationTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: cardDecoration(radius: 18),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
-          AppAvatar(name),
+          AppAvatar(name, channel: c.channel),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
               Row(children: [
@@ -130,14 +130,14 @@ class _ConversationTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600))),
                 Text(relativeTime(c.lastMessageAt),
-                    style: const TextStyle(fontSize: 11.5, color: C.muted)),
+                    style: TextStyle(fontSize: 11.5, color: C.muted)),
               ]),
               Row(spacing: 8, children: [
                 Expanded(
                     child: Text(c.lastMessageText ?? 'No messages yet',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: C.muted, fontSize: 12.5))),
+                        style: TextStyle(color: C.muted, fontSize: 12.5))),
                 if (c.unreadCount > 0)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6),

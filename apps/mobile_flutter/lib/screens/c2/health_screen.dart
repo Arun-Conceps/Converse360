@@ -115,7 +115,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
         ]),
         SectionLabel('Connection checks',
             trailing: Text('Checked ${relativeTime(_checkedAt)} ago',
-                style: const TextStyle(color: C.muted, fontSize: 12))),
+                style: TextStyle(color: C.muted, fontSize: 12))),
         MenuGroup([
           for (final c in checks)
             MenuRow(

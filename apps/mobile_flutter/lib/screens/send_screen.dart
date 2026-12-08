@@ -158,7 +158,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 ),
                 Text(
                   of == null ? label : '$label · ${_pct(v, of)}%',
-                  style: const TextStyle(fontSize: 12, color: C.muted),
+                  style: TextStyle(fontSize: 12, color: C.muted),
                 ),
               ],
             ),
@@ -191,13 +191,13 @@ class _SendScreenState extends ConsumerState<SendScreen> {
           Row(
             spacing: 6,
             children: [
-              const Icon(Icons.description_outlined, size: 16, color: C.muted),
+              Icon(Icons.description_outlined, size: 16, color: C.muted),
               Expanded(
                 child: Text(
                   'Template: ${x.templateName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: C.muted),
+                  style: TextStyle(color: C.muted),
                 ),
               ),
             ],
@@ -228,11 +228,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               child: Row(
                 spacing: 8,
                 children: [
-                  const Icon(Icons.error_outline, color: C.bad, size: 18),
+                  Icon(Icons.error_outline, color: C.bad, size: 18),
                   Expanded(
                     child: Text(
                       '${x.failed} messages failed to send',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: C.bad,
                         fontWeight: FontWeight.w600,
                       ),
@@ -302,7 +302,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
             ),
             child: Text(
               'Meta said: ${x.rejectionReason}',
-              style: const TextStyle(color: C.bad),
+              style: TextStyle(color: C.bad),
             ),
           ),
       ],
@@ -415,7 +415,7 @@ class _BroadcastCard extends StatelessWidget {
                               : DateFormat.yMMMd().format(
                                   x.createdAt.toLocal(),
                                 ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: C.muted,
                             fontSize: 12.5,
                           ),
@@ -469,7 +469,7 @@ class _Metric extends StatelessWidget {
         value,
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
       ),
-      Text(label, style: const TextStyle(fontSize: 12.5, color: C.muted)),
+      Text(label, style: TextStyle(fontSize: 12.5, color: C.muted)),
     ],
   );
 }
@@ -513,7 +513,7 @@ class _TemplateCard extends StatelessWidget {
                       if (x.category.isNotEmpty)
                         Text(
                           _Category.pretty(x.category),
-                          style: const TextStyle(color: C.muted, fontSize: 12),
+                          style: TextStyle(color: C.muted, fontSize: 12),
                         ),
                     ],
                   ),
@@ -538,7 +538,7 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       color: C.out,
       borderRadius: BorderRadius.only(
         topLeft: Radius.circular(4),
@@ -551,7 +551,7 @@ class _Bubble extends StatelessWidget {
       text,
       maxLines: maxLines,
       overflow: maxLines == null ? null : TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 13.5, height: 1.4, color: C.fg),
+      style: TextStyle(fontSize: 13.5, height: 1.4, color: C.fg),
     ),
   );
 }
@@ -573,7 +573,7 @@ class _Category extends StatelessWidget {
     ),
     child: Text(
       pretty(category),
-      style: const TextStyle(
+      style: TextStyle(
         color: C.muted,
         fontSize: 11.5,
         fontWeight: FontWeight.w700,
@@ -608,7 +608,7 @@ class _Empty extends StatelessWidget {
           Text(
             hint,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: C.muted, height: 1.4),
+            style: TextStyle(color: C.muted, height: 1.4),
           ),
         ],
       ),

@@ -179,7 +179,7 @@ class _List extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       _summary(list),
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: C.fg,
                         fontWeight: FontWeight.w700,
                         fontSize: 13.5,
@@ -270,7 +270,7 @@ class _Card extends StatelessWidget {
                 ),
                 Text(
                   r.subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: C.muted,
                     fontSize: 12.5,
                     height: 1.35,
@@ -285,7 +285,7 @@ class _Card extends StatelessWidget {
                         Icon(metaIcon, size: 15, color: C.accent),
                         Text(
                           r.meta!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: C.fg,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -364,7 +364,7 @@ class _Kind extends StatelessWidget {
           ),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: C.accent,
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
@@ -392,7 +392,7 @@ class _Empty extends StatelessWidget {
           Container(
             width: 72,
             height: 72,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: C.accentSoft,
               shape: BoxShape.circle,
             ),
@@ -406,7 +406,7 @@ class _Empty extends StatelessWidget {
           Text(
             hint,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: C.muted, height: 1.4),
+            style: TextStyle(color: C.muted, height: 1.4),
           ),
         ],
       ),

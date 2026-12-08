@@ -86,7 +86,7 @@ class HomeFollowUps extends ConsumerWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: C.muted),
+              Icon(Icons.chevron_right, color: C.muted),
             ]),
           ),
         ),
@@ -286,7 +286,7 @@ class _Figure extends StatelessWidget {
           Text(value,
               style:
                   const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          Text(label, style: const TextStyle(fontSize: 12, color: C.muted)),
+          Text(label, style: TextStyle(fontSize: 12, color: C.muted)),
         ]),
       );
 }
@@ -361,7 +361,7 @@ class _CampaignCard extends StatelessWidget {
                               fontSize: 15, fontWeight: FontWeight.w700)),
                       Text('${fmtInt(b.total)} recipients',
                           style:
-                              const TextStyle(fontSize: 12, color: C.muted)),
+                              TextStyle(fontSize: 12, color: C.muted)),
                     ]),
               ),
               StatusChip(b.status),

@@ -8,6 +8,7 @@ import 'core/config.dart';
 import 'core/secure_storage.dart';
 import 'core/theme.dart';
 import 'router.dart';
+import 'state/appearance.dart';
 import 'screens/lock_gate.dart';
 
 Future<void> main() async {
@@ -33,26 +34,60 @@ Future<void> main() async {
     publishableKey: Config.supabaseAnonKey,
     authOptions: FlutterAuthClientOptions(localStorage: SecureSessionStorage()),
   );
+  await loadThemeMode();
   runApp(const ProviderScope(child: ConverseApp()));
 }
 
-class ConverseApp extends ConsumerWidget {
+class ConverseApp extends ConsumerStatefulWidget {
   const ConverseApp({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-    title: 'Converse360',
-    theme: buildTheme(),
-    routerConfig: ref.watch(routerProvider),
-    debugShowCheckedModeBanner: false,
-    // The shaded backdrop is painted ONCE, behind every route: scaffolds are
-    // transparent. Doing it in the page-transition theme alone is not enough —
-    // go_router may build pages that never consult that theme, and then every
-    // screen showed the black window behind it.
-    builder: (_, child) => DecoratedBox(
-      decoration: const BoxDecoration(gradient: kPageGradient),
-      child: LockGate(child: child ?? const SizedBox.shrink()),
-    ),
-  );
+  ConsumerState<ConverseApp> createState() => _ConverseAppState();
+}
+
+class _ConverseAppState extends ConsumerState<ConverseApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // "System" follows the phone: repaint when the phone switches.
+  @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = ref.watch(appearanceProvider);
+    final platform =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    if (applyPalette(resolveDark(mode, platform))) {
+      // Most widgets read C directly; repaint all of them next frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) rebuildEverything(context);
+      });
+    }
+    return MaterialApp.router(
+      title: 'Converse360',
+      theme: buildTheme(),
+      routerConfig: ref.watch(routerProvider),
+      debugShowCheckedModeBanner: false,
+      // The shaded backdrop is painted ONCE, behind every route: scaffolds
+      // are transparent. Doing it in the page-transition theme alone is not
+      // enough — go_router may build pages that never consult that theme,
+      // and then every screen showed the black window behind it.
+      builder: (_, child) => DecoratedBox(
+        decoration: BoxDecoration(gradient: kPageGradient),
+        child: LockGate(child: child ?? const SizedBox.shrink()),
+      ),
+    );
+  }
 }
 
 class _MissingConfig extends StatelessWidget {

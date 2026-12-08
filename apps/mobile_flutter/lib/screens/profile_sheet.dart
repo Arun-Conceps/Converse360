@@ -32,7 +32,7 @@ class ProfileAvatar extends ConsumerWidget {
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white,
+        color: C.surface,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.10),
@@ -137,13 +137,13 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
                   width: 92,
                   height: 92,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: C.accentSoft,
                     shape: BoxShape.circle,
                   ),
                   child: Text(
                     initials(_name.text.isEmpty ? '?' : _name.text),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: C.accent,
                       fontSize: 30,
                       fontWeight: FontWeight.w800,
@@ -191,10 +191,10 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
         const SizedBox(height: 10),
         Text(
           p?.email ?? '',
-          style: const TextStyle(color: C.muted, fontSize: 13),
+          style: TextStyle(color: C.muted, fontSize: 13),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Your name and photo are shown to your team in every workspace.',
           style: TextStyle(color: C.muted, fontSize: 12.5),
         ),

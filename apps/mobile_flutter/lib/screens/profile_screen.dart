@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/theme.dart';
 import '../state/app_lock.dart';
+import '../state/appearance.dart';
 import '../state/auth.dart';
 import '../state/profile.dart';
 import '../ui/c2.dart' show toast, roleLabel;
@@ -163,12 +164,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 14),
             const FingerprintCard(),
             const SizedBox(height: 14),
+            const AppearanceCard(),
+            const SizedBox(height: 14),
             Container(
               decoration: cardDecoration(radius: 22),
               child: ListTile(
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                leading: const Icon(Icons.lock_outline, color: C.accent),
+                leading: Icon(Icons.lock_outline, color: C.accent),
                 title: const Text('Change password',
                     style: TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: const Text('Signs out your other devices'),
@@ -205,7 +208,7 @@ class FingerprintCard extends ConsumerWidget {
       decoration: cardDecoration(radius: 22),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: const Icon(Icons.fingerprint, color: C.accent, size: 30),
+        leading: Icon(Icons.fingerprint, color: C.accent, size: 30),
         title: const Text('Unlock with fingerprint',
             style: TextStyle(fontWeight: FontWeight.w800)),
         subtitle: const Text('Sign in with one touch on this phone'),
@@ -294,10 +297,60 @@ class _ChangePasswordState extends State<_ChangePassword> {
               prefixIcon: Icon(Icons.lock_outline),
             ),
           ),
-          const Text('Other phones and browsers signed in to this account '
+          Text('Other phones and browsers signed in to this account '
               'will be signed out.',
               style: TextStyle(color: C.muted, fontSize: 12.5)),
           AppButton('Change password', loading: _busy, onPressed: _save),
         ],
       );
+}
+
+/// Light / Dark / System for this phone.
+class AppearanceCard extends ConsumerWidget {
+  const AppearanceCard({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(appearanceProvider);
+    return Container(
+      decoration: cardDecoration(radius: 22),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(spacing: 12, children: [
+          Icon(Icons.dark_mode_outlined, color: C.accent, size: 26),
+          const Text('Appearance',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ]),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<ThemeMode>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              selectedBackgroundColor: C.accent,
+              selectedForegroundColor: Colors.white,
+              foregroundColor: C.fg,
+              side: BorderSide(color: C.border),
+            ),
+            segments: const [
+              ButtonSegment(
+                  value: ThemeMode.light,
+                  icon: Icon(Icons.light_mode_outlined),
+                  label: Text('Light')),
+              ButtonSegment(
+                  value: ThemeMode.dark,
+                  icon: Icon(Icons.dark_mode_outlined),
+                  label: Text('Dark')),
+              ButtonSegment(
+                  value: ThemeMode.system,
+                  icon: Icon(Icons.settings_suggest_outlined),
+                  label: Text('System')),
+            ],
+            selected: {mode},
+            onSelectionChanged: (v) =>
+                ref.read(appearanceProvider.notifier).set(v.first),
+          ),
+        ),
+      ]),
+    );
+  }
 }

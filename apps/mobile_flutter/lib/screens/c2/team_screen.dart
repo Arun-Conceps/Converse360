@@ -56,9 +56,9 @@ class TeamScreen extends ConsumerWidget {
                             fontSize: 27, fontWeight: FontWeight.w800)),
                     TextSpan(
                         text: limit == null ? '  members' : '  of $limit seats',
-                        style: const TextStyle(color: C.muted, fontSize: 13)),
+                        style: TextStyle(color: C.muted, fontSize: 13)),
                   ])),
-                  const Text('Owners, admins, agents and viewers',
+                  Text('Owners, admins, agents and viewers',
                       style: TextStyle(color: C.muted, fontSize: 12)),
                 ]),
               ),
@@ -90,7 +90,7 @@ class TeamScreen extends ConsumerWidget {
         ),
         SectionLabel('Team directory',
             trailing: Text(_canManage(myRole) ? 'Tap to edit access' : '',
-                style: const TextStyle(color: C.muted, fontSize: 12))),
+                style: TextStyle(color: C.muted, fontSize: 12))),
         AsyncSection(
           team,
           onRetry: () => ref.invalidate(teamProvider),
@@ -108,7 +108,7 @@ class TeamScreen extends ConsumerWidget {
         if (invites.isNotEmpty) ...[
           SectionLabel('Pending invitations',
               trailing: Text('${invites.length}',
-                  style: const TextStyle(color: C.muted, fontSize: 12))),
+                  style: TextStyle(color: C.muted, fontSize: 12))),
           MenuGroup([
             for (final i in invites)
               MenuRow(
@@ -119,7 +119,7 @@ class TeamScreen extends ConsumerWidget {
                 trailing: _canManage(myRole)
                     ? IconButton(
                         tooltip: 'Revoke',
-                        icon: const Icon(Icons.close, color: C.bad),
+                        icon: Icon(Icons.close, color: C.bad),
                         onPressed: () => _revoke(context, ref, i),
                       )
                     : null,
@@ -238,7 +238,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
         const Text('Invite link ready',
             style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-        const Text(
+        Text(
             'Send this link to your teammate. It works once and expires in 7 days.',
             style: TextStyle(color: C.muted)),
         SoftCard(
@@ -278,7 +278,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
         onChanged: (v) => setState(() => _role = v ?? 'agent'),
       ),
       if (_error != null)
-        Text(_error!, style: const TextStyle(color: C.bad, fontSize: 12.5)),
+        Text(_error!, style: TextStyle(color: C.bad, fontSize: 12.5)),
       AppButton('Create invite link', loading: _busy, onPressed: _create),
     ]);
   }
@@ -481,7 +481,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
             Text(m.name,
                 style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
             Text(m.email ?? roleLabel(m.role),
-                style: const TextStyle(color: C.muted)),
+                style: TextStyle(color: C.muted)),
           ]),
         ),
       ]),

@@ -1,26 +1,76 @@
 import 'package:flutter/material.dart';
 
 import '../core/inbox_logic.dart';
+import '../core/models.dart';
 import '../core/theme.dart';
 
+/// Initials on a soft tint; with [channel], a small badge of where the
+/// person reached us (WhatsApp, Instagram, website) sits on the corner.
 class AppAvatar extends StatelessWidget {
-  const AppAvatar(this.name, {super.key, this.size = 42});
+  const AppAvatar(this.name, {super.key, this.size = 42, this.channel});
   final String name;
   final double size;
+  final Channel? channel;
   @override
-  Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        alignment: Alignment.center,
-        decoration:
-            const BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
-        child: Text(initials(name),
-            style: TextStyle(
-                color: C.accent,
-                fontWeight: FontWeight.w600,
-                fontSize: size * 0.33)),
-      );
+  Widget build(BuildContext context) {
+    final face = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: C.accentSoft, shape: BoxShape.circle),
+      child: Text(initials(name),
+          style: TextStyle(
+              color: C.accent,
+              fontWeight: FontWeight.w600,
+              fontSize: size * 0.33)),
+    );
+    if (channel == null) return face;
+    final b = (size * 0.42).clamp(14.0, 34.0);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(clipBehavior: Clip.none, children: [
+        face,
+        Positioned(
+          right: -b * 0.12,
+          bottom: -b * 0.12,
+          child: Container(
+            padding: const EdgeInsets.all(1.5),
+            decoration: BoxDecoration(color: C.surface, shape: BoxShape.circle),
+            child: ChannelLogo(channel!, size: b),
+          ),
+        ),
+      ]),
+    );
+  }
 }
+
+/// The channel's own logo (web visitors get a globe).
+class ChannelLogo extends StatelessWidget {
+  const ChannelLogo(this.channel, {super.key, this.size = 18});
+  final Channel channel;
+  final double size;
+  @override
+  Widget build(BuildContext context) => switch (channel) {
+        Channel.whatsapp => Image.asset('assets/channels/whatsapp.png',
+            width: size, height: size),
+        Channel.instagram => Image.asset('assets/channels/instagram.png',
+            width: size, height: size),
+        Channel.web => Container(
+            width: size,
+            height: size,
+            decoration: const BoxDecoration(
+                color: Color(0xFF2563EB), shape: BoxShape.circle),
+            child: Icon(Icons.language, color: Colors.white, size: size * 0.66),
+          ),
+      };
+}
+
+String channelName(Channel c) => switch (c) {
+      Channel.whatsapp => 'WhatsApp',
+      Channel.instagram => 'Instagram',
+      Channel.web => 'Web chat',
+    };
 
 enum PillTone { plain, ok, warn, bad }
 
@@ -82,7 +132,7 @@ class AppButton extends StatelessWidget {
                 shape: shape,
                 backgroundColor: C.surface,
                 foregroundColor: danger ? C.bad : C.fg,
-                side: const BorderSide(color: C.line)),
+                side: BorderSide(color: C.line)),
             child: child);
   }
 }
@@ -95,7 +145,7 @@ class BannerStrip extends StatelessWidget {
         width: double.infinity,
         color: C.warnSoft,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: Text(text, style: const TextStyle(color: C.warn, fontSize: 12.5)),
+        child: Text(text, style: TextStyle(color: C.warn, fontSize: 12.5)),
       );
 }
 
@@ -113,7 +163,7 @@ class EmptyState extends StatelessWidget {
               const SizedBox(height: 6),
               Text(hint!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: C.muted)),
+                  style: TextStyle(color: C.muted)),
             ],
           ]),
         ),
@@ -212,7 +262,7 @@ class SectionLabel extends StatelessWidget {
         child: Row(children: [
           Expanded(
             child: Text(text.toUpperCase(),
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.muted,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -227,7 +277,7 @@ class SectionLabel extends StatelessWidget {
 BoxDecoration cardDecoration({double radius = 18}) => BoxDecoration(
       color: C.surface,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: const Color(0xFFE6ECE8)),
+      border: Border.all(color: C.border),
       boxShadow: [
         BoxShadow(
             color: const Color(0xFF1B3A6B).withValues(alpha: 0.06),

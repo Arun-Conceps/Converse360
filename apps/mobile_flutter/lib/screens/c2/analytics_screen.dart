@@ -74,7 +74,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 ]),
                 SectionLabel('Conversation trend',
                     trailing: Text(period.label,
-                        style: const TextStyle(color: C.muted, fontSize: 12))),
+                        style: TextStyle(color: C.muted, fontSize: 12))),
                 SoftCard(
                   child: Bars([for (final b in s.trend) b.value],
                       [for (final b in s.trend) b.label]),
@@ -83,7 +83,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 SoftCard(
                   padding: 14,
                   child: channelTotal == 0
-                      ? const Text('No conversations in this period.',
+                      ? Text('No conversations in this period.',
                           style: TextStyle(color: C.muted))
                       : Column(children: [
                           for (final e in s.byChannel.entries)
@@ -93,7 +93,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 ),
                 const SectionLabel('Agent productivity'),
                 agents.isEmpty
-                    ? const SoftCard(
+                    ? SoftCard(
                         child: Text('No assigned conversations in this period.',
                             style: TextStyle(color: C.muted)))
                     : MenuGroup([

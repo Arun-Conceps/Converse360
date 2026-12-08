@@ -47,13 +47,13 @@ class CreditsScreen extends ConsumerWidget {
             data: (c) => HeroCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(c.ownKey ? 'Credit mode' : 'Available AI credits',
-                    style: const TextStyle(color: C.muted, fontSize: 12)),
+                    style: TextStyle(color: C.muted, fontSize: 12)),
                 Headline(c.ownKey ? 'Your own key' : fmtInt(c.balance), size: 40),
                 Text(
                     c.ownKey
                         ? 'Your AI provider bills you directly; nothing is metered here.'
                         : '${fmtInt(c.lifetimePurchased)} bought · ${fmtInt(c.lifetimeConsumed)} used in total',
-                    style: const TextStyle(color: C.muted, fontSize: 12)),
+                    style: TextStyle(color: C.muted, fontSize: 12)),
                 if (c.low && !c.ownKey) ...[
                   const SizedBox(height: 8),
                   const Pill('Running low', tone: PillTone.warn),
@@ -67,7 +67,7 @@ class CreditsScreen extends ConsumerWidget {
             ),
           ),
           if (admin) ...[
-            const SectionLabel('AI credit usage',
+            SectionLabel('AI credit usage',
                 trailing: Text('Last 7 days',
                     style: TextStyle(color: C.muted, fontSize: 12))),
             AsyncSection(
@@ -104,7 +104,7 @@ class CreditsScreen extends ConsumerWidget {
                   SoftCard(
                     padding: 14,
                     child: used == 0
-                        ? const Text('No credits used recently.',
+                        ? Text('No credits used recently.',
                             style: TextStyle(color: C.muted))
                         : Column(children: [
                             for (final e in (split.entries.toList()
@@ -156,7 +156,7 @@ class CreditsScreen extends ConsumerWidget {
           const Text('AI credit top-up',
               style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('Prices come from the server. Payment opens the secure web checkout.',
+          Text('Prices come from the server. Payment opens the secure web checkout.',
               style: TextStyle(color: C.muted, fontSize: 12.5)),
           const SizedBox(height: 12),
           if (c.packs.isEmpty)
@@ -169,7 +169,7 @@ class CreditsScreen extends ConsumerWidget {
                   title: '${fmtInt(p.credits)} credits',
                   subtitle:
                       '${fmtMoneyMinor(p.priceMinor, p.currency)}${p.badge == null ? '' : ' · ${p.badge}'}',
-                  trailing: const Icon(Icons.open_in_new, color: C.muted, size: 18),
+                  trailing: Icon(Icons.open_in_new, color: C.muted, size: 18),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     openWeb('/agents');

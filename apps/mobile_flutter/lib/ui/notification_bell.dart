@@ -40,9 +40,9 @@ class _Bell extends StatelessWidget {
           children: [
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: C.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE4E8EE)),
+                border: Border.all(color: C.border),
               ),
               child: Center(
                 child: Icon(

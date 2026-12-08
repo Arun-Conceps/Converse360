@@ -19,12 +19,29 @@ class Contact {
     this.igUsername,
     this.name,
     this.company,
+    this.email,
+    this.webVisitorId,
+    this.source,
+    this.createdAt,
   });
   final String id;
   final String? phone;
   final String? igUsername;
   final String? name;
   final String? company;
+  final String? email;
+  final String? webVisitorId;
+  final String? source;
+  final DateTime? createdAt;
+
+  /// Where this person reaches us. A contact row carries no channel column,
+  /// so it is read from which identity it holds: an Instagram handle, a web
+  /// visitor id, else a phone (WhatsApp).
+  Channel get channel => igUsername != null && igUsername!.isNotEmpty
+      ? Channel.instagram
+      : (webVisitorId != null && (phone == null || phone!.isEmpty))
+          ? Channel.web
+          : Channel.whatsapp;
 
   factory Contact.fromJson(Map<String, dynamic> j) => Contact(
         id: j['id'] as String,
@@ -32,6 +49,10 @@ class Contact {
         igUsername: j['ig_username'] as String?,
         name: j['name'] as String?,
         company: j['company'] as String?,
+        email: j['email'] as String?,
+        webVisitorId: j['web_visitor_id'] as String?,
+        source: j['source'] as String?,
+        createdAt: _date(j['created_at']),
       );
 }
 

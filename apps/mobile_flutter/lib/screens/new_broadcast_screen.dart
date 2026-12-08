@@ -134,14 +134,14 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
                 optedOut > 0
                     ? '$optedOut contact${optedOut == 1 ? '' : 's'} who replied STOP will be skipped automatically.'
                     : 'Anyone who replies STOP is skipped automatically.',
-                style: const TextStyle(color: C.muted, fontSize: 13),
+                style: TextStyle(color: C.muted, fontSize: 13),
               ),
               const SizedBox(height: 6),
               Text(
                 _later
                     ? 'Goes out ${_whenLabel(_when!)}. You can cancel it from the broadcast list until then. Anyone who replies STOP before then is skipped.'
                     : 'Messages go out right away and cannot be recalled.',
-                style: const TextStyle(color: C.muted, fontSize: 13),
+                style: TextStyle(color: C.muted, fontSize: 13),
               ),
             ],
           ),
@@ -297,11 +297,11 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 scheduleError(_when!, DateTime.now())!,
-                style: const TextStyle(color: C.bad, fontSize: 12.5),
+                style: TextStyle(color: C.bad, fontSize: 12.5),
               ),
             ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Uses this phone\'s time zone. The audience is fixed now; anyone who opts out before it goes out is still skipped.',
             style: TextStyle(color: C.muted, fontSize: 12.5),
           ),
@@ -320,7 +320,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
       error: (e, _) => Text('Could not load templates: $e'),
       data: (list) {
         if (list.isEmpty) {
-          return const Text(
+          return Text(
             'No approved templates yet. Create and submit one on the web first.',
             style: TextStyle(color: C.muted),
           );
@@ -418,7 +418,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
         ),
         const SizedBox(height: 8),
         if (_kind == AudienceKind.all)
-          const Text(
+          Text(
             'Every contact with a phone number.',
             style: TextStyle(color: C.muted),
           )
@@ -442,7 +442,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
       data: (list) => list.isEmpty
           ? Text(
               'None yet. Create ${_kind == AudienceKind.tags ? 'tags' : 'segments'} on the web or from a contact.',
-              style: const TextStyle(color: C.muted),
+              style: TextStyle(color: C.muted),
             )
           : Wrap(
               spacing: 8,
@@ -501,13 +501,13 @@ class _TemplateTile extends StatelessWidget {
                 template.body,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: C.muted, fontSize: 13),
+                style: TextStyle(color: C.muted, fontSize: 13),
               ),
               if (reason != null) ...[
                 const SizedBox(height: 6),
                 Text(
                   reason,
-                  style: const TextStyle(color: C.warn, fontSize: 12.5),
+                  style: TextStyle(color: C.warn, fontSize: 12.5),
                 ),
               ],
             ],

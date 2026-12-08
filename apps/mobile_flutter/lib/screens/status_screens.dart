@@ -37,7 +37,7 @@ class SplashScreen extends StatelessWidget {
                 width: 84,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(2),
-                  child: const LinearProgressIndicator(
+                  child: LinearProgressIndicator(
                     minHeight: 3,
                     color: C.accent,
                     backgroundColor: C.accentSoft,
@@ -78,7 +78,7 @@ class LapsedScreen extends ConsumerWidget {
       Text(
         '${a.workspace?.name ?? 'This workspace'} is locked until the owner pays. Billing happens on the web, not in the app.',
         textAlign: TextAlign.center,
-        style: const TextStyle(color: C.muted),
+        style: TextStyle(color: C.muted),
       ),
       AppButton('Open billing on the web',
           primary: true,

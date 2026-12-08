@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// Tokens lifted from mobile-app-prototype.html (light mode only for v1).
+/// Colour tokens. Getters, not constants: they follow the light / dark
+/// choice ([C.dark], set from the Appearance setting before the app builds).
 class C {
-  static const bg = Color(0xFFF1F4F2);
-  static const surface = Color(0xFFFFFFFF);
-  static const surface2 = Color(0xFFEAF0ED);
-  static const line = Color(0xFFDBE3DF);
-  static const fg = Color(0xFF12201A);
-  static const muted = Color(0xFF5D6F66);
-  static const accent = Color(0xFF0B7A5C);
-  static const accentSoft = Color(0xFFD9F0E7);
-  static const out = Color(0xFFD4F1E3);
-  static const warn = Color(0xFFA15C00);
-  static const warnSoft = Color(0xFFFBEAD0);
-  static const bad = Color(0xFFB3261E);
-  static const badSoft = Color(0xFFF9DEDC);
+  static bool dark = false;
+  static Color _p(int light, int night) => Color(dark ? night : light);
+
+  static Color get bg => _p(0xFFF1F4F2, 0xFF0E1513);
+  static Color get surface => _p(0xFFFFFFFF, 0xFF18211E);
+  static Color get surface2 => _p(0xFFEAF0ED, 0xFF222D29);
+  static Color get line => _p(0xFFDBE3DF, 0xFF2D3A35);
+  static Color get border => _p(0xFFE4E8EE, 0xFF2D3A35);
+  static Color get fg => _p(0xFF12201A, 0xFFE7EFEB);
+  static Color get muted => _p(0xFF5D6F66, 0xFF9DB0A7);
+  static Color get accent => _p(0xFF0B7A5C, 0xFF34C795);
+  static Color get accentSoft => _p(0xFFD9F0E7, 0xFF16382C);
+  static Color get out => _p(0xFFD4F1E3, 0xFF124232);
+  static Color get warn => _p(0xFFA15C00, 0xFFF0A541);
+  static Color get warnSoft => _p(0xFFFBEAD0, 0xFF3A2B12);
+  static Color get bad => _p(0xFFB3261E, 0xFFF2867E);
+  static Color get badSoft => _p(0xFFF9DEDC, 0xFF3E1C1A);
 }
 
 /// The one brand gradient for hero cards (Deals summary, More header).
@@ -27,17 +32,21 @@ const kBrandGradient = LinearGradient(
 
 /// The page backdrop: a warm cream wash at the top fading through mint to a
 /// soft blue at the bottom, instead of a flat grey. White cards sit on it.
-const kPageGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFFFFF3D3), Color(0xFFF1F8F2), Color(0xFFE3ECFA)],
-  stops: [0, 0.45, 1],
-);
+LinearGradient get kPageGradient => LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: C.dark
+          ? const [Color(0xFF1B1A12), Color(0xFF0F1714), Color(0xFF0E1522)]
+          : const [Color(0xFFFFF3D3), Color(0xFFF1F8F2), Color(0xFFE3ECFA)],
+      stops: const [0, 0.45, 1],
+    );
 
 /// Edge of the floating nav bar: the same three hues, stronger.
-const kNavEdgeGradient = LinearGradient(
-  colors: [Color(0xFFF5DC8E), Color(0xFFA9DCC6), Color(0xFFAFC6F2)],
-);
+LinearGradient get kNavEdgeGradient => LinearGradient(
+      colors: C.dark
+          ? const [Color(0xFF6B5A22), Color(0xFF2E6B55), Color(0xFF34497A)]
+          : const [Color(0xFFF5DC8E), Color(0xFFA9DCC6), Color(0xFFAFC6F2)],
+    );
 
 /// Paints [kPageGradient] behind EVERY route, so each screen gets the shade
 /// with no per-screen code and a pushed page still covers the one beneath
@@ -59,7 +68,7 @@ class _ShadedPages extends PageTransitionsBuilder {
       animation,
       secondaryAnimation,
       DecoratedBox(
-        decoration: const BoxDecoration(gradient: kPageGradient),
+        decoration: BoxDecoration(gradient: kPageGradient),
         child: child,
       ),
     );
@@ -70,14 +79,17 @@ class _ShadedPages extends PageTransitionsBuilder {
 const double kHit = 44;
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: C.accent)
-      .copyWith(primary: C.accent, surface: C.surface);
+  final scheme = ColorScheme.fromSeed(
+    seedColor: C.accent,
+    brightness: C.dark ? Brightness.dark : Brightness.light,
+  ).copyWith(primary: C.accent, surface: C.surface, onSurface: C.fg);
   OutlineInputBorder border() => OutlineInputBorder(
     borderRadius: BorderRadius.circular(10),
-    borderSide: const BorderSide(color: C.line),
+    borderSide: BorderSide(color: C.line),
   );
   return ThemeData(
     useMaterial3: true,
+    brightness: C.dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: Colors.transparent,
     pageTransitionsTheme: const PageTransitionsTheme(
@@ -89,24 +101,26 @@ ThemeData buildTheme() {
         TargetPlatform.linux: _ShadedPages(),
       },
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
+    bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: C.surface,
       surfaceTintColor: Colors.transparent,
     ),
-    dialogTheme: const DialogThemeData(
+    dialogTheme: DialogThemeData(
       backgroundColor: C.surface,
       surfaceTintColor: Colors.transparent,
     ),
-    appBarTheme: const AppBarTheme(
+    appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       // Explicit: on a transparent bar Flutter guesses "dark background" and
       // turns the clock, battery and signal icons WHITE on our light shade.
       systemOverlayStyle: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark, // Android: black icons
-        statusBarBrightness: Brightness.light, // iOS: black icons
+        // Android: black icons on light, white on dark.
+        statusBarIconBrightness: C.dark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: C.dark ? Brightness.dark : Brightness.light, // iOS
         systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarIconBrightness:
+            C.dark ? Brightness.light : Brightness.dark,
       ),
       foregroundColor: C.fg,
       elevation: 0,
@@ -153,6 +167,6 @@ ThemeData buildTheme() {
       border: border(),
       enabledBorder: border(),
     ),
-    dividerTheme: const DividerThemeData(color: C.line, space: 1, thickness: 1),
+    dividerTheme: DividerThemeData(color: C.line, space: 1, thickness: 1),
   );
 }
