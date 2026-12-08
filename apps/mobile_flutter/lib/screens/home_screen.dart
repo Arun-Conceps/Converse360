@@ -11,6 +11,7 @@ import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import 'home_insights.dart';
 import 'role_header.dart';
+import 'sign_in_success.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -24,6 +25,7 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    maybeShowSignInSuccess(context, ref);
     final auth = ref.watch(authProvider);
     final convs = ref.watch(conversationsProvider).value ?? const [];
     final unread = convs.fold<int>(0, (a, c) => a + c.unreadCount);
