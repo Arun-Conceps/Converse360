@@ -25,13 +25,30 @@ abstract final class Branch {
 
 /// Pure: the five tabs of a role view, as branch indexes.
 List<int> tabsFor(RoleView v) => switch (v) {
-      RoleView.management => const [
-          Branch.home, Branch.team, Branch.analytics, Branch.billing, Branch.more],
-      RoleView.agent => const [
-          Branch.home, Branch.inbox, Branch.contacts, Branch.tasks, Branch.more],
-      RoleView.campaign => const [
-          Branch.home, Branch.campaigns, Branch.audience, Branch.reports, Branch.more],
-    };
+  // Owner/Admin see everything: the busiest four here, the rest (Contacts,
+  // Analytics, Plan & billing, Audience, Reports…) one tap away in More.
+  RoleView.management => const [
+    Branch.home,
+    Branch.inbox,
+    Branch.campaigns,
+    Branch.team,
+    Branch.more,
+  ],
+  RoleView.agent => const [
+    Branch.home,
+    Branch.inbox,
+    Branch.contacts,
+    Branch.tasks,
+    Branch.more,
+  ],
+  RoleView.campaign => const [
+    Branch.home,
+    Branch.campaigns,
+    Branch.audience,
+    Branch.reports,
+    Branch.more,
+  ],
+};
 
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
@@ -39,31 +56,72 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unread = ref.watch(conversationsProvider).value
+    final unread =
+        ref
+            .watch(conversationsProvider)
+            .value
             ?.fold<int>(0, (a, c) => a + c.unreadCount) ??
         0;
     final view = ref.watch(roleViewProvider);
     final tabs = tabsFor(view);
     NavItem item(int b) => switch (b) {
-          Branch.home => const NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
-          Branch.inbox => NavItem(Icons.chat_bubble_outline, Icons.chat_bubble_rounded,
-              'Inbox', badge: unread),
-          Branch.contacts =>
-            const NavItem(Icons.people_outline, Icons.people_rounded, 'Contacts'),
-          Branch.tasks => const NavItem(Icons.task_alt_outlined, Icons.task_alt, 'Tasks'),
-          Branch.team => const NavItem(Icons.groups_outlined, Icons.groups_rounded, 'Team'),
-          Branch.analytics =>
-            const NavItem(Icons.bar_chart_outlined, Icons.bar_chart_rounded, 'Analytics'),
-          Branch.billing =>
-            const NavItem(Icons.credit_card_outlined, Icons.credit_card, 'Billing'),
-          Branch.campaigns =>
-            const NavItem(Icons.campaign_outlined, Icons.campaign_rounded, 'Campaigns'),
-          Branch.audience =>
-            const NavItem(Icons.groups_2_outlined, Icons.groups_2, 'Audience'),
-          Branch.reports =>
-            const NavItem(Icons.insights_outlined, Icons.insights, 'Reports'),
-          _ => const NavItem(Icons.grid_view_outlined, Icons.grid_view_rounded, 'More'),
-        };
+      Branch.home => const NavItem(
+        Icons.home_outlined,
+        Icons.home_rounded,
+        'Home',
+      ),
+      Branch.inbox => NavItem(
+        Icons.chat_bubble_outline,
+        Icons.chat_bubble_rounded,
+        'Inbox',
+        badge: unread,
+      ),
+      Branch.contacts => const NavItem(
+        Icons.people_outline,
+        Icons.people_rounded,
+        'Contacts',
+      ),
+      Branch.tasks => const NavItem(
+        Icons.task_alt_outlined,
+        Icons.task_alt,
+        'Tasks',
+      ),
+      Branch.team => const NavItem(
+        Icons.groups_outlined,
+        Icons.groups_rounded,
+        'Team',
+      ),
+      Branch.analytics => const NavItem(
+        Icons.bar_chart_outlined,
+        Icons.bar_chart_rounded,
+        'Analytics',
+      ),
+      Branch.billing => const NavItem(
+        Icons.credit_card_outlined,
+        Icons.credit_card,
+        'Billing',
+      ),
+      Branch.campaigns => const NavItem(
+        Icons.campaign_outlined,
+        Icons.campaign_rounded,
+        'Campaigns',
+      ),
+      Branch.audience => const NavItem(
+        Icons.groups_2_outlined,
+        Icons.groups_2,
+        'Audience',
+      ),
+      Branch.reports => const NavItem(
+        Icons.insights_outlined,
+        Icons.insights,
+        'Reports',
+      ),
+      _ => const NavItem(
+        Icons.grid_view_outlined,
+        Icons.grid_view_rounded,
+        'More',
+      ),
+    };
     // extendBody: pages scroll BEHIND the floating bar, so there is no grey
     // band around it. Scaffold then reports the bar's height as the body's
     // bottom padding, which lists add to their own (see Home / More).
@@ -74,8 +132,10 @@ class AppShell extends ConsumerWidget {
         // A branch outside this view's five (opened from Home or More)
         // highlights nothing rather than the wrong tab.
         index: tabs.indexOf(shell.currentIndex),
-        onTap: (i) => shell.goBranch(tabs[i],
-            initialLocation: tabs[i] == shell.currentIndex),
+        onTap: (i) => shell.goBranch(
+          tabs[i],
+          initialLocation: tabs[i] == shell.currentIndex,
+        ),
         items: [for (final b in tabs) item(b)],
       ),
     );
@@ -94,8 +154,12 @@ class NavItem {
 /// gets a soft green pill behind a filled green icon and a bold green label;
 /// everything stays inside the bar, so nothing overlaps the page.
 class FloatingNavBar extends StatelessWidget {
-  const FloatingNavBar(
-      {super.key, required this.index, required this.onTap, required this.items});
+  const FloatingNavBar({
+    super.key,
+    required this.index,
+    required this.onTap,
+    required this.items,
+  });
   final int index;
   final ValueChanged<int> onTap;
   final List<NavItem> items;
@@ -106,30 +170,40 @@ class FloatingNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(14, 0, 14, bottomGap(context)),
+      // A 1.5px gradient rim (cream → mint → blue) around a white bar.
       child: Container(
         height: _barHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+        padding: const EdgeInsets.all(1.5),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: C.line),
+          gradient: kNavEdgeGradient,
+          borderRadius: BorderRadius.circular(26),
           boxShadow: [
             BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 20,
-                offset: const Offset(0, 6)),
+              color: const Color(0xFF1B3A6B).withValues(alpha: 0.12),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
+            ),
           ],
         ),
-        child: Row(children: [
-          for (var i = 0; i < items.length; i++)
-            Expanded(
-              child: _Tab(
-                item: items[i],
-                selected: i == index,
-                onTap: () => onTap(i),
-              ),
-            ),
-        ]),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5.5),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(24.5),
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: _Tab(
+                    item: items[i],
+                    selected: i == index,
+                    onTap: () => onTap(i),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -162,7 +236,9 @@ class _Tab extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: item.badge > 0 ? '${item.label}, ${item.badge} unread' : item.label,
+      label: item.badge > 0
+          ? '${item.label}, ${item.badge} unread'
+          : item.label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -182,8 +258,11 @@ class _Tab extends StatelessWidget {
                 _WithBadge(
                   count: item.badge,
                   onGreen: false,
-                  child: Icon(selected ? item.selectedIcon : item.icon,
-                      size: 23, color: selected ? C.accent : C.muted),
+                  child: Icon(
+                    selected ? item.selectedIcon : item.icon,
+                    size: 23,
+                    color: selected ? C.accent : C.muted,
+                  ),
                 ),
                 AnimatedDefaultTextStyle(
                   duration: _dur,
@@ -192,8 +271,11 @@ class _Tab extends StatelessWidget {
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
                     color: selected ? C.accent : C.muted,
                   ),
-                  child: Text(item.label,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -205,18 +287,23 @@ class _Tab extends StatelessWidget {
 }
 
 class _WithBadge extends StatelessWidget {
-  const _WithBadge(
-      {required this.count, required this.onGreen, required this.child});
+  const _WithBadge({
+    required this.count,
+    required this.onGreen,
+    required this.child,
+  });
   final int count;
   final bool onGreen;
   final Widget child;
   @override
   Widget build(BuildContext context) => Badge(
-        isLabelVisible: count > 0,
-        backgroundColor: onGreen ? Colors.white : C.accent,
-        textColor: onGreen ? C.accent : Colors.white,
-        label: Text(count > 99 ? '99+' : '$count',
-            style: const TextStyle(fontWeight: FontWeight.w700)),
-        child: child,
-      );
+    isLabelVisible: count > 0,
+    backgroundColor: onGreen ? Colors.white : C.accent,
+    textColor: onGreen ? C.accent : Colors.white,
+    label: Text(
+      count > 99 ? '99+' : '$count',
+      style: const TextStyle(fontWeight: FontWeight.w700),
+    ),
+    child: child,
+  );
 }

@@ -102,6 +102,13 @@ class MoreScreen extends ConsumerWidget {
             const _SectionTitle('Sales & CRM'),
             _Group(
               children: [
+                if (view == RoleView.management)
+                  _Row(
+                    icon: Icons.people_outline,
+                    title: 'Contacts',
+                    subtitle: 'Everyone you talk to',
+                    onTap: () => context.go('/contacts'),
+                  ),
                 _Row(
                   icon: Icons.view_kanban_outlined,
                   title: 'Deals',

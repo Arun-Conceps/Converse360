@@ -127,6 +127,7 @@ class HomeInsights extends ConsumerWidget {
             const _BusinessGrid(),
             const _ServiceCard(),
             const _ThisWeek(),
+            const _CampaignKpis(),
             latestCampaign(),
             const SectionLabel('Shortcuts'),
             QuickActions([
@@ -142,6 +143,9 @@ class HomeInsights extends ConsumerWidget {
               QuickAction('Billing',
                   icon: Icons.credit_card_outlined,
                   onTap: () => context.push('/plan')),
+              QuickAction('Analytics',
+                  icon: Icons.bar_chart_rounded,
+                  onTap: () => context.push('/analytics')),
               QuickAction('Account health',
                   icon: Icons.monitor_heart_outlined,
                   onTap: () => context.push('/health')),
