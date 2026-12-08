@@ -194,11 +194,14 @@ export class AccountMembersController {
         approve_campaigns: canApproveCampaigns(account.role, caps),
         reply: account.role !== 'viewer',
       },
-      // The workspaces (role views) this person may open, in menu order.
+      // The handoff's roles are SEPARATE: one view per login. Its role
+      // switcher is a prototype demo device (handoff section 10).
       views: [
-        ...(management ? ['management'] : []),
-        'agent',
-        ...(createCampaigns ? ['campaign'] : []),
+        management
+          ? 'management'
+          : createCampaigns || canApproveCampaigns(account.role, caps)
+            ? 'campaign'
+            : 'agent',
       ],
     };
   }

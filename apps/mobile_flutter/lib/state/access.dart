@@ -61,6 +61,18 @@ class Access {
   final bool approveCampaigns;
   final bool reply;
 
+  /// The handoff's three roles are SEPARATE: each login gets exactly one
+  /// view. (The prototype's role switcher is a demo device — handoff §10;
+  /// production "should present only authorized roles".) Owner/Admin get
+  /// Management, which reaches every module; a Campaign Manager or approver
+  /// gets Campaign; everyone else Agent.
+  static RoleView primaryView(
+      {required bool manage, required bool create, required bool approve}) {
+    if (manage) return RoleView.management;
+    if (create || approve) return RoleView.campaign;
+    return RoleView.agent;
+  }
+
   /// Until the server answers: the narrowest view anybody may hold.
   static const fallback = Access(
     role: 'viewer',
@@ -80,7 +92,7 @@ class Access {
     return Access(
       role: role ?? 'viewer',
       capabilities: const [],
-      views: [if (mgmt) RoleView.management, RoleView.agent, if (mgmt) RoleView.campaign],
+      views: [mgmt ? RoleView.management : RoleView.agent],
       manageTeam: mgmt,
       billing: mgmt,
       createCampaigns: mgmt,
@@ -91,14 +103,15 @@ class Access {
 
   factory Access.fromJson(Map<String, dynamic> j) {
     final can = (j['can'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final views = [
-      for (final v in (j['views'] as List? ?? const []))
-        ?RoleViewInfo.parse('$v'),
-    ];
     return Access(
       role: '${j['role'] ?? 'viewer'}',
       capabilities: [for (final c in (j['capabilities'] as List? ?? const [])) '$c'],
-      views: views.isEmpty ? const [RoleView.agent] : views,
+      views: [
+        primaryView(
+            manage: can['manage_team'] == true,
+            create: can['create_campaigns'] == true,
+            approve: can['approve_campaigns'] == true)
+      ],
       manageTeam: can['manage_team'] == true,
       billing: can['billing'] == true,
       createCampaigns: can['create_campaigns'] == true,

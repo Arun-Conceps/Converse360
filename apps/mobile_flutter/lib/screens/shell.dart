@@ -25,11 +25,13 @@ abstract final class Branch {
 
 /// Pure: the five tabs of a role view, as branch indexes.
 List<int> tabsFor(RoleView v) => switch (v) {
+  // Owner/Admin see everything: the busiest four here, the rest (Contacts,
+  // Analytics, Plan & billing, Audience, Reports…) one tap away in More.
   RoleView.management => const [
     Branch.home,
+    Branch.inbox,
+    Branch.campaigns,
     Branch.team,
-    Branch.analytics,
-    Branch.billing,
     Branch.more,
   ],
   RoleView.agent => const [

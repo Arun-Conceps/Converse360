@@ -34,7 +34,9 @@ class HomeScreen extends ConsumerWidget {
     final open = convs.where((c) => !c.isClosed).length;
     final mine = convs.where((c) => c.assignedAgentId == auth.userId).length;
     final view = ref.watch(roleViewProvider);
-    final agentView = view == RoleView.agent;
+    // Inbox overview for whoever answers chats: Agent, and Management
+    // (which sees every module). The Campaign role has no inbox.
+    final agentView = view != RoleView.campaign;
 
     return Scaffold(
       appBar: AppBar(
