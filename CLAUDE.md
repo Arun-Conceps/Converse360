@@ -972,6 +972,37 @@ re-uploaded per node and "how much are we storing?" was unanswerable.
 - **The 1 GB meter is advisory** and enforces nothing. A real cap belongs
   in `subscription_plans` behind `check_account_limit`.
 
+## C2.0 mobile operations (migrations 112/113)
+
+Backend for the three-role mobile app (`apps/mobile_flutter`). All of it is
+API-only, account-scoped by hand (Prisma bypasses RLS).
+
+- **Campaign approval** (`whatsapp/services/broadcast-approval.service.ts`,
+  routes under `whatsapp/broadcast-approvals/*` so `broadcasts/:id` can never
+  capture them). `campaign_policies.approval_mode` is `off | agents |
+  everyone`; `approval_above_recipients` forces approval for ANY role above a
+  size (a spend control); `max_recipients` refuses outright. ⚠️ A
+  `pending_approval` broadcast is NOT queued and NOT counted against the plan
+  — approving is when it is re-checked, charged and released, through a
+  conditional UPDATE so two approvers release it once. `everyone` forbids
+  self-approval. The scheduler and recovery sweep select explicit statuses, so
+  they never see a pending one. The public v1 API is not subject to approval.
+- **Support tickets** (`support/`) write into the admin panel's own
+  `support_tickets` (098) with `source = 'mobile' | 'portal'` and SLA due
+  times from `admin_settings.sla`. ⚠️ Staff comments are INTERNAL on the desk
+  and never returned to a customer (`isCustomerVisible`).
+- **Response time / CSAT** (`insights/`) are derived, never counted: a turn
+  starts when a customer writes after anything that was not their own message.
+  CSAT is a 3-button message whose ids are `c360csat:<request>:<score>`; a
+  trigger on `messages` records the tap from ANY channel, same conversation,
+  first tap only — no channel code knows about ratings.
+- ⚠️ **Suspension (113) rewrote the BODY of `is_account_member()`** to add
+  `suspended_at IS NULL` — that is what makes it real for RLS and storage.
+  `resolveActiveWorkspace` and `GET /account/workspaces` filter it for the API.
+  Owners cannot be suspended, nobody suspends themselves, only the owner
+  suspends an admin (`canSuspend`). Team changes are logged to
+  `account_audit_events`.
+
 ## Queues (`apps/api/src/queue`, BullMQ + Redis)
 
 **Anything that calls somebody else's API on behalf of a request runs on a

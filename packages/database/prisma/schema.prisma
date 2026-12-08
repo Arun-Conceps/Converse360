@@ -160,6 +160,13 @@ model account_members {
   /// trigger or the 095 backfill did — which is a different fact from an
   /// admin having granted access, and the admin panel shows the difference.
   invited_by String?           @db.Uuid
+  /// online | away | busy | offline (migration 112). Per membership.
+  availability    String    @default("online")
+  availability_at DateTime? @db.Timestamptz(6)
+  /// Migration 113: a paused membership. is_account_member() and
+  /// resolveActiveWorkspace both treat it as no membership.
+  suspended_at    DateTime? @db.Timestamptz(6)
+  suspended_by    String?   @db.Uuid
   created_at DateTime          @default(now()) @db.Timestamptz(6)
   updated_at DateTime          @default(now()) @db.Timestamptz(6)
   accounts   Account           @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -3289,5 +3296,69 @@ model admin_settings {
   updated_by String?
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 
+  @@schema("public")
+}
+
+/// Migration 112. Scalar-only on purpose (no relation fields), so Account
+/// and broadcasts are untouched. API-only: RLS on, zero policies.
+model campaign_policies {
+  account_id    String   @id @db.Uuid
+  /// off | agents | everyone
+  approval_mode String   @default("off")
+  /// Migration 113: above this many recipients, approval is required.
+  approval_above_recipients Int?
+  /// Migration 113: hard ceiling per campaign.
+  max_recipients            Int?
+  updated_by    String?  @db.Uuid
+  updated_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@schema("public")
+}
+
+/// Migration 112. Append-only decision log for broadcast approval.
+model broadcast_approvals {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id    String   @db.Uuid
+  broadcast_id  String   @db.Uuid
+  /// submitted | approved | rejected | cancelled
+  decision      String
+  actor_user_id String?  @db.Uuid
+  reason        String?
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([broadcast_id, created_at], map: "idx_broadcast_approvals_broadcast")
+  @@schema("public")
+}
+
+/// Migration 112. One row per CSAT request; `score` is written by the
+/// trg_messages_csat_reply trigger when the customer taps a button.
+model conversation_csat {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id      String    @db.Uuid
+  conversation_id String    @db.Uuid
+  contact_id      String?   @db.Uuid
+  agent_user_id   String?   @db.Uuid
+  requested_by    String?   @db.Uuid
+  requested_at    DateTime  @default(now()) @db.Timestamptz(6)
+  score           Int?      @db.SmallInt
+  rated_at        DateTime? @db.Timestamptz(6)
+
+  @@index([account_id, requested_at(sort: Desc)], map: "idx_conversation_csat_account")
+  @@index([conversation_id, requested_at(sort: Desc)], map: "idx_conversation_csat_conversation")
+  @@schema("public")
+}
+
+/// Migration 113. Workspace-level audit trail (team changes, policies).
+model account_audit_events {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id     String   @db.Uuid
+  actor_user_id  String?  @db.Uuid
+  action         String
+  target_user_id String?  @db.Uuid
+  summary        String
+  detail         Json     @default("{}")
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([account_id, created_at(sort: Desc)], map: "idx_account_audit_events_account")
   @@schema("public")
 }

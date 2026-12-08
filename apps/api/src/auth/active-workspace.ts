@@ -57,7 +57,7 @@ export function requestedWorkspaceId(request: {
   const candidate =
     (typeof header === 'string' && header) ||
     (typeof request.cookies?.[WORKSPACE_COOKIE] === 'string' &&
-      (request.cookies[WORKSPACE_COOKIE] as string)) ||
+      request.cookies[WORKSPACE_COOKIE]) ||
     undefined;
   return candidate && UUID_RE.test(candidate) ? candidate : undefined;
 }
@@ -99,8 +99,10 @@ export async function resolveActiveWorkspace(
   userId: string,
   requestedAccountId: string | undefined,
 ): Promise<ActiveWorkspace | null> {
+  // A suspended membership (migration 113) is no membership: the user
+  // lands in another workspace, or in none.
   const memberships = await prisma.account_members.findMany({
-    where: { user_id: userId },
+    where: { user_id: userId, suspended_at: null },
     select: {
       account_id: true,
       role: true,

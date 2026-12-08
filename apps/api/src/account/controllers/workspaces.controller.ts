@@ -80,10 +80,21 @@ export class WorkspacesController {
    */
   @Get()
   async list(@CurrentUserId() userId: string, @Res() res: Response) {
-    const rows = await this.prisma.$queryRawUnsafe<WorkspaceRow[]>(
+    let rows = await this.prisma.$queryRawUnsafe<WorkspaceRow[]>(
       `SELECT * FROM list_my_workspaces($1::uuid)`,
       userId,
     );
+
+    // Suspended memberships (migration 113) are not offered in the switcher.
+    const suspended = new Set(
+      (
+        await this.prisma.account_members.findMany({
+          where: { user_id: userId, suspended_at: { not: null } },
+          select: { account_id: true },
+        })
+      ).map((m) => m.account_id),
+    );
+    rows = rows.filter((r) => !suspended.has(r.account_id));
 
     const active = await resolveActiveWorkspace(
       this.prisma,

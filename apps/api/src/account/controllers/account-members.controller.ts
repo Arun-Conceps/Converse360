@@ -15,6 +15,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseAuthGuard } from '../../auth/guards/supabase-auth.guard';
 import { CurrentAccount } from '../../auth/decorators/current-account.decorator';
 import type { SupabaseAccountContext } from '../../auth/types/account-context.type';
+import { RequireRole } from '../../auth/decorators/require-role.decorator';
+import { canSuspend, recordAccountAudit } from '../account-audit.util';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -96,6 +98,14 @@ export class AccountMembersController {
         .json({ error: 'Failed to update member role' });
     }
 
+    await recordAccountAudit(this.prisma, {
+      accountId: account.accountId,
+      actorUserId: account.userId,
+      action: 'member.role_changed',
+      targetUserId: userId,
+      summary: `Role changed to ${role}`,
+      detail: { role },
+    });
     return res.status(HttpStatus.OK).json({ ok: true });
   }
 
@@ -138,6 +148,165 @@ export class AccountMembersController {
         .json({ error: 'Failed to remove member' });
     }
 
+    await recordAccountAudit(this.prisma, {
+      accountId: account.accountId,
+      actorUserId: account.userId,
+      action: 'member.removed',
+      targetUserId: userId,
+      summary: 'Removed from the workspace',
+    });
+    return res.status(HttpStatus.OK).json({ ok: true });
+  }
+
+  /**
+   * POST /account/members/:userId/suspend  { transfer_to?: uuid }
+   *
+   * Pause one membership (migration 113). Access to THIS workspace stops at
+   * once — RLS through is_account_member(), the API through
+   * resolveActiveWorkspace() — and nothing is deleted. Their open
+   * conversations go to `transfer_to` (an active agent+ of this workspace)
+   * or become unassigned, so no customer waits on somebody who cannot log in.
+   */
+  @Post('members/:userId/suspend')
+  @RequireRole('admin')
+  async suspendMember(
+    @Param('userId') userId: string,
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Body() body: { transfer_to?: unknown },
+    @Res() res: Response,
+  ) {
+    if (!UUID_RE.test(userId)) {
+      return res
+        .status(HttpStatus.BAD_REQUEST)
+        .json({ error: 'Invalid user id' });
+    }
+    const target = await this.prisma.account_members.findUnique({
+      where: {
+        account_id_user_id: { account_id: account.accountId, user_id: userId },
+      },
+      select: { role: true, suspended_at: true },
+    });
+    if (!target) {
+      return res
+        .status(HttpStatus.NOT_FOUND)
+        .json({ error: 'Member not found' });
+    }
+    const allowed = canSuspend(
+      account.role,
+      target.role,
+      userId === account.userId,
+    );
+    if (!allowed.ok) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: allowed.error });
+    }
+    if (target.suspended_at) {
+      return res.status(HttpStatus.OK).json({ ok: true, already: true });
+    }
+
+    let transferTo: string | null = null;
+    if (body?.transfer_to != null) {
+      const t = typeof body.transfer_to === 'string' ? body.transfer_to : '';
+      const ok =
+        UUID_RE.test(t) &&
+        t !== userId &&
+        !!(await this.prisma.account_members.findFirst({
+          where: {
+            account_id: account.accountId,
+            user_id: t,
+            suspended_at: null,
+            role: { in: ['owner', 'admin', 'agent'] },
+          },
+          select: { user_id: true },
+        }));
+      if (!ok) {
+        return res.status(HttpStatus.BAD_REQUEST).json({
+          error: 'Transfer chats to an active teammate who can reply.',
+        });
+      }
+      transferTo = t;
+    }
+
+    const moved = await this.prisma.$transaction(async (tx) => {
+      await tx.account_members.update({
+        where: {
+          account_id_user_id: {
+            account_id: account.accountId,
+            user_id: userId,
+          },
+        },
+        data: { suspended_at: new Date(), suspended_by: account.userId },
+      });
+      const r = await tx.conversations.updateMany({
+        where: {
+          account_id: account.accountId,
+          assigned_agent_id: userId,
+          status: { not: 'closed' },
+        },
+        data: { assigned_agent_id: transferTo },
+      });
+      return r.count;
+    });
+
+    await recordAccountAudit(this.prisma, {
+      accountId: account.accountId,
+      actorUserId: account.userId,
+      action: 'member.suspended',
+      targetUserId: userId,
+      summary: transferTo
+        ? `Suspended; ${moved} open chat(s) transferred`
+        : `Suspended; ${moved} open chat(s) unassigned`,
+      detail: { transfer_to: transferTo, conversations_moved: moved },
+    });
+    return res
+      .status(HttpStatus.OK)
+      .json({ ok: true, conversations_moved: moved, transfer_to: transferTo });
+  }
+
+  /** POST /account/members/:userId/reactivate — same role as before. */
+  @Post('members/:userId/reactivate')
+  @RequireRole('admin')
+  async reactivateMember(
+    @Param('userId') userId: string,
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Res() res: Response,
+  ) {
+    if (!UUID_RE.test(userId)) {
+      return res
+        .status(HttpStatus.BAD_REQUEST)
+        .json({ error: 'Invalid user id' });
+    }
+    const target = await this.prisma.account_members.findUnique({
+      where: {
+        account_id_user_id: { account_id: account.accountId, user_id: userId },
+      },
+      select: { role: true, suspended_at: true },
+    });
+    if (!target) {
+      return res
+        .status(HttpStatus.NOT_FOUND)
+        .json({ error: 'Member not found' });
+    }
+    if (target.role === 'admin' && account.role !== 'owner') {
+      return res
+        .status(HttpStatus.FORBIDDEN)
+        .json({ error: 'Only the owner can reactivate an admin.' });
+    }
+    if (!target.suspended_at) {
+      return res.status(HttpStatus.OK).json({ ok: true, already: true });
+    }
+    await this.prisma.account_members.update({
+      where: {
+        account_id_user_id: { account_id: account.accountId, user_id: userId },
+      },
+      data: { suspended_at: null, suspended_by: null },
+    });
+    await recordAccountAudit(this.prisma, {
+      accountId: account.accountId,
+      actorUserId: account.userId,
+      action: 'member.reactivated',
+      targetUserId: userId,
+      summary: 'Reactivated',
+    });
     return res.status(HttpStatus.OK).json({ ok: true });
   }
 

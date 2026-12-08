@@ -23,6 +23,9 @@ import { AiModule } from './ai/ai.module';
 import { FormsModule } from './forms/forms.module';
 import { AdsModule } from './ads/ads.module';
 
+import { SupportModule } from './support/support.module';
+import { InsightsModule } from './insights/insights.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -53,6 +56,9 @@ import { AdsModule } from './ads/ads.module';
     // Meta Ads Manager. Every route is behind ADS_MANAGER_ENABLED, so
     // importing it unconditionally is safe — see AdsEnabledGuard.
     AdsModule,
+    // C2.0 mobile: customer support tickets and service metrics.
+    SupportModule,
+    InsightsModule,
   ],
 })
 export class AppModule {}
