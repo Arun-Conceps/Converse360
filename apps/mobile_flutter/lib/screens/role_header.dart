@@ -26,7 +26,7 @@ class RoleHeader extends ConsumerWidget {
       label: '$greeting, $name, ${view.label}. Edit profile',
       child: InkWell(
         borderRadius: BorderRadius.circular(40),
-        onTap: () => showEditProfile(context),
+        onTap: () => context.push('/profile'),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
@@ -40,7 +40,7 @@ class RoleHeader extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '$greeting · ${view.label}',
+                      greeting,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

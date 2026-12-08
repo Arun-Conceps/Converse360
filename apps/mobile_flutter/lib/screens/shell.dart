@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -125,7 +126,7 @@ class AppShell extends ConsumerWidget {
     // extendBody: pages scroll BEHIND the floating bar, so there is no grey
     // band around it. Scaffold then reports the bar's height as the body's
     // bottom padding, which lists add to their own (see Home / More).
-    return Scaffold(
+    final scaffold = Scaffold(
       extendBody: true,
       body: shell,
       bottomNavigationBar: FloatingNavBar(
@@ -138,6 +139,22 @@ class AppShell extends ConsumerWidget {
         ),
         items: [for (final b in tabs) item(b)],
       ),
+    );
+    // Android back at the top of a tab: other tabs step back to Home first;
+    // on Home it asks before leaving, so one stray swipe does not close the
+    // app. Screens pushed above the shell (a chat, a contact) still pop
+    // normally — this only runs when there is nothing left to pop.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (shell.currentIndex != Branch.home) {
+          shell.goBranch(Branch.home);
+          return;
+        }
+        if (await confirmExit(context)) SystemNavigator.pop();
+      },
+      child: scaffold,
     );
   }
 }
@@ -306,4 +323,36 @@ class _WithBadge extends StatelessWidget {
     ),
     child: child,
   );
+}
+
+/// "Exit Converse360?" — asked when Back would close the app.
+Future<bool> confirmExit(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      icon: const Icon(Icons.logout_rounded, color: C.accent, size: 30),
+      title: const Text('Exit Converse360?'),
+      content: const Text('Are you sure you want to exit the app?',
+          textAlign: TextAlign.center),
+      actionsAlignment: MainAxisAlignment.center,
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          style: OutlinedButton.styleFrom(
+              minimumSize: const Size(110, 44), shape: const StadiumBorder()),
+          child: const Text('Stay'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          style: FilledButton.styleFrom(
+              backgroundColor: C.accent,
+              minimumSize: const Size(110, 44),
+              shape: const StadiumBorder()),
+          child: const Text('Exit'),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
 }
