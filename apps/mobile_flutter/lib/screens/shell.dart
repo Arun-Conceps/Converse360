@@ -45,7 +45,8 @@ class NavItem {
 }
 
 /// A white bar floating above the page with rounded ends. The selected tab
-/// rises out of it as a green circle; the others stay grey and flat.
+/// gets a soft green pill behind a filled green icon and a bold green label;
+/// everything stays inside the bar, so nothing overlaps the page.
 class FloatingNavBar extends StatelessWidget {
   const FloatingNavBar(
       {super.key, required this.index, required this.onTap, required this.items});
@@ -53,44 +54,35 @@ class FloatingNavBar extends StatelessWidget {
   final ValueChanged<int> onTap;
   final List<NavItem> items;
 
-  static const _barHeight = 66.0;
-  static const _lift = 24.0; // how far the selected circle rises above the bar
-  static const _circle = 50.0;
+  static const _barHeight = 68.0;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.fromLTRB(14, 0, 14, bottomGap(context)),
-      child: SizedBox(
-        height: _barHeight + _lift,
-        child: Stack(clipBehavior: Clip.none, children: [
-          Positioned.fill(
-            top: _lift,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(26),
-                boxShadow: [
-                  BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.10),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8)),
-                ],
+      child: Container(
+        height: _barHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: C.line),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withValues(alpha: 0.08),
+                blurRadius: 20,
+                offset: const Offset(0, 6)),
+          ],
+        ),
+        child: Row(children: [
+          for (var i = 0; i < items.length; i++)
+            Expanded(
+              child: _Tab(
+                item: items[i],
+                selected: i == index,
+                onTap: () => onTap(i),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: Row(children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: _Tab(
-                    item: items[i],
-                    selected: i == index,
-                    onTap: () => onTap(i),
-                  ),
-                ),
-            ]),
-          ),
         ]),
       ),
     );
@@ -117,12 +109,10 @@ class _Tab extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  static const _dur = Duration(milliseconds: 260);
+  static const _dur = Duration(milliseconds: 220);
 
   @override
   Widget build(BuildContext context) {
-    const lift = FloatingNavBar._lift;
-    const size = FloatingNavBar._circle;
     return Semantics(
       button: true,
       selected: selected,
@@ -131,54 +121,37 @@ class _Tab extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ExcludeSemantics(
-          child: Stack(alignment: Alignment.topCenter, clipBehavior: Clip.none, children: [
-            // Icon: a raised green circle when selected, a flat grey glyph otherwise.
-            AnimatedPositioned(
-              duration: _dur,
-              curve: Curves.easeOutBack,
-              top: selected ? 0 : lift + 10,
-              child: AnimatedContainer(
-                duration: _dur,
-                curve: Curves.easeOut,
-                width: selected ? size : 30,
-                height: selected ? size : 30,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected ? C.accent : Colors.transparent,
-                  boxShadow: selected
-                      ? [
-                          BoxShadow(
-                              color: C.accent.withValues(alpha: 0.40),
-                              blurRadius: 14,
-                              offset: const Offset(0, 6)),
-                        ]
-                      : null,
+          child: AnimatedContainer(
+            duration: _dur,
+            curve: Curves.easeOut,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              color: selected ? C.accentSoft : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 3,
+              children: [
+                _WithBadge(
+                  count: item.badge,
+                  onGreen: false,
+                  child: Icon(selected ? item.selectedIcon : item.icon,
+                      size: 23, color: selected ? C.accent : C.muted),
                 ),
-                child: Center(
-                  child: _WithBadge(
-                    count: item.badge,
-                    onGreen: selected,
-                    child: Icon(selected ? item.selectedIcon : item.icon,
-                        size: selected ? 24 : 23,
-                        color: selected ? Colors.white : C.muted),
+                AnimatedDefaultTextStyle(
+                  duration: _dur,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                    color: selected ? C.accent : C.muted,
                   ),
+                  child: Text(item.label,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
-              ),
+              ],
             ),
-            // Label sits at the bottom of the bar for every tab.
-            Positioned(
-              bottom: 9,
-              child: AnimatedDefaultTextStyle(
-                duration: _dur,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                  color: selected ? C.accent : C.muted,
-                ),
-                child: Text(item.label),
-              ),
-            ),
-          ]),
+          ),
         ),
       ),
     );

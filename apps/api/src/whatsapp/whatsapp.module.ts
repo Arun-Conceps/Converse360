@@ -14,6 +14,7 @@ import { WhatsappDashboardController } from './controllers/whatsapp-dashboard.co
 import { WhatsappShopController } from './controllers/whatsapp-shop.controller';
 import { WhatsappBroadcastsController } from './controllers/whatsapp-broadcasts.controller';
 import { DashboardBroadcastService } from './services/dashboard-broadcast.service';
+import { BroadcastApprovalService } from './services/broadcast-approval.service';
 import { BroadcastOrchestratorProcessor } from './queues/broadcast-orchestrator.processor';
 import { BroadcastSendProcessor } from './queues/broadcast-send.processor';
 import { BroadcastRecipientSendService } from './queues/broadcast-recipient-send.service';
@@ -63,6 +64,7 @@ import { ConversationsModule } from '../common/conversations/conversations.modul
     ConnectAccountService,
     WhatsappWebhookService,
     DashboardBroadcastService,
+    BroadcastApprovalService,
     BroadcastOrchestratorProcessor,
     BroadcastSendProcessor,
     BroadcastRecipientSendService,

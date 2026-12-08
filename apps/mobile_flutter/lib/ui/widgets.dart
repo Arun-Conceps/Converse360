@@ -177,9 +177,10 @@ class StatusChip extends StatelessWidget {
     final (IconData icon, Color fg, Color bg, Color? border) = switch (s) {
       'sent' || 'approved' || 'active' || 'published' || 'delivered' =>
         (Icons.check_circle, Colors.white, C.accent, null),
-      'scheduled' || 'pending' || 'queued' || 'sending' || 'in_review' =>
+      'scheduled' || 'pending' || 'queued' || 'sending' || 'in_review' ||
+      'pending_approval' =>
         (Icons.schedule, C.accent, C.surface, C.accent),
-      'failed' || 'rejected' || 'error' =>
+      'failed' || 'rejected' || 'error' || 'cancelled' =>
         (Icons.error_outline, C.bad, C.badSoft, null),
       _ => (Icons.edit_note, C.muted, C.surface2, null),
     };

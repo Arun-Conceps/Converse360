@@ -49,6 +49,9 @@ function makePrismaMock() {
     contact_tags: { findMany: vi.fn().mockResolvedValue([]) },
     contact_custom_values: { findMany: vi.fn().mockResolvedValue([]) },
     message_templates: { findFirst: vi.fn().mockResolvedValue(null) },
+    // Migration 112: no policy row = approval off.
+    campaign_policies: { findUnique: vi.fn().mockResolvedValue(null) },
+    broadcast_approvals: { create: vi.fn().mockResolvedValue({}) },
     broadcasts: {
       create: vi.fn().mockResolvedValue({ id: 'b-1' }),
       findUnique: vi.fn(),
@@ -488,5 +491,37 @@ describe('DashboardBroadcastService.createAndQueue', () => {
         response: { error: expect.stringContaining('90 days') },
       });
     });
+  });
+});
+
+describe('DashboardBroadcastService approval (migration 112)', () => {
+  it('holds an agent broadcast in pending_approval: nothing queued, nothing counted', async () => {
+    const prisma = makePrismaMock();
+    prisma.campaign_policies.findUnique.mockResolvedValue({
+      approval_mode: 'agents',
+    });
+    const queue = { enqueueBroadcast: vi.fn() };
+    const entitlements = {
+      checkLimit: vi.fn().mockResolvedValue({ allowed: true }),
+      recordUsage: vi.fn(),
+    };
+    const segments = { resolve: vi.fn().mockResolvedValue([]) };
+    const svc = new DashboardBroadcastService(
+      prisma as never,
+      queue as never,
+      entitlements as never,
+      segments as never,
+    );
+    const r = await svc.createAndQueue('acc-1', 'user-1', {
+      ...basePayload,
+      creatorRole: 'agent',
+    });
+    expect(r.status).toBe('pending_approval');
+    expect(prisma.broadcasts.create.mock.calls[0][0].data.status).toBe(
+      'pending_approval',
+    );
+    expect(prisma.broadcast_approvals.create).toHaveBeenCalled();
+    expect(queue.enqueueBroadcast).not.toHaveBeenCalled();
+    expect(entitlements.recordUsage).not.toHaveBeenCalled();
   });
 });

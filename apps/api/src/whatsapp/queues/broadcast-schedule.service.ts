@@ -106,7 +106,13 @@ export class BroadcastScheduleService implements OnModuleInit, OnModuleDestroy {
   /** Cancel a broadcast that has not started. False if it already has. */
   async cancel(accountId: string, id: string): Promise<boolean> {
     const r = await this.prisma.broadcasts.updateMany({
-      where: { id, account_id: accountId, status: 'scheduled' },
+      // 'pending_approval' (migration 112) is withdrawable too: nothing
+      // has been queued for it.
+      where: {
+        id,
+        account_id: accountId,
+        status: { in: ['scheduled', 'pending_approval'] },
+      },
       data: { status: 'cancelled', updated_at: new Date() },
     });
     return r.count === 1;

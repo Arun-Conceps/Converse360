@@ -1,0 +1,500 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/api.dart';
+import '../../core/models_more.dart';
+import '../../core/theme.dart';
+import '../../state/auth.dart';
+import '../../state/data_c2.dart';
+import '../../state/data_ops.dart';
+import '../../state/data_more.dart';
+import '../../state/data_tools.dart';
+import '../../ui/c2.dart';
+import '../../ui/widgets.dart';
+
+// Campaign Manager workspace (handoff section 6). A campaign here IS a
+// broadcast: the same rows, the same send pipeline as the web dashboard.
+// Numbers are the provider-reported counters on `broadcasts`; nothing is
+// inferred that Meta did not return.
+
+class _Totals {
+  _Totals(List<Broadcast> list)
+      : count = list.length,
+        scheduled = list
+            .where((b) => const {'scheduled', 'queued', 'sending'}.contains(b.status))
+            .length,
+        recipients = list.fold(0, (a, b) => a + b.total),
+        sent = list.fold(0, (a, b) => a + b.sent),
+        delivered = list.fold(0, (a, b) => a + b.delivered),
+        read = list.fold(0, (a, b) => a + b.read),
+        replied = list.fold(0, (a, b) => a + b.replied),
+        failed = list.fold(0, (a, b) => a + b.failed);
+  final int count, scheduled, recipients, sent, delivered, read, replied, failed;
+  String pct(int part, int of) =>
+      of == 0 ? '—' : '${(part * 1000 / of).round() / 10}%';
+}
+
+class CampaignList extends StatelessWidget {
+  const CampaignList(this.items, {super.key});
+  final List<Broadcast> items;
+  @override
+  Widget build(BuildContext context) => MenuGroup([
+        for (final b in items)
+          MenuRow(
+            icon: Icons.campaign_outlined,
+            title: b.name,
+            subtitle:
+                '${fmtInt(b.total)} recipients · ${b.templateName} · ${fmtDate(b.scheduledAt ?? b.createdAt)}',
+            trailing: StatusChip(b.status),
+            onTap: () => showCampaignReport(context, b),
+          ),
+      ]);
+}
+
+/// C04-style report for one broadcast: the funnel, each stage as reported.
+Future<void> showCampaignReport(BuildContext context, Broadcast b) {
+  String pct(int n) => b.total == 0 ? '' : ' · ${(n * 100 / b.total).round()}%';
+  return showAppSheet<void>(
+    context,
+    builder: (_) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+          child: Text(b.name,
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+        ),
+        StatusChip(b.status),
+      ]),
+      Text('Template ${b.templateName} · ${fmtDate(b.scheduledAt ?? b.createdAt)}',
+          style: const TextStyle(color: C.muted, fontSize: 12.5)),
+      const SizedBox(height: 14),
+      SoftCard(
+        child: Bars(
+          [b.total, b.sent, b.delivered, b.read, b.replied],
+          const ['Target', 'Sent', 'Delivered', 'Read', 'Replied'],
+        ),
+      ),
+      const SizedBox(height: 10),
+      KeyValueRow('Recipients', fmtInt(b.total)),
+      KeyValueRow('Accepted by WhatsApp', '${fmtInt(b.sent)}${pct(b.sent)}'),
+      KeyValueRow('Delivered', '${fmtInt(b.delivered)}${pct(b.delivered)}'),
+      KeyValueRow('Read', '${fmtInt(b.read)}${pct(b.read)}'),
+      KeyValueRow('Replied', '${fmtInt(b.replied)}${pct(b.replied)}'),
+      KeyValueRow('Failed', '${fmtInt(b.failed)}${pct(b.failed)}'),
+      const SizedBox(height: 8),
+      const Callout(
+          'Read counts only include people whose WhatsApp shares read receipts.'),
+    ]),
+  );
+}
+
+// ---- Audience ------------------------------------------------------------------
+
+class AudienceScreen extends ConsumerWidget {
+  const AudienceScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(audienceStatsProvider);
+    final segments = ref.watch(segmentsProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Audience')),
+      body: TabPage(
+        onRefresh: () async {
+          ref.invalidate(audienceStatsProvider);
+          ref.invalidate(segmentsProvider);
+          await ref.read(audienceStatsProvider.future);
+        },
+        children: [
+          AsyncSection(
+            stats,
+            onRetry: () => ref.invalidate(audienceStatsProvider),
+            data: (s) => HeroCard(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Audience database',
+                    style: TextStyle(color: C.muted, fontSize: 12)),
+                Headline(fmtInt(s.total)),
+                const Text(
+                    'Contacts in this workspace. Eligibility is re-checked when a campaign sends.',
+                    style: TextStyle(color: C.muted, fontSize: 12)),
+                const SizedBox(height: 12),
+                KpiGrid([
+                  Kpi(fmtInt(s.reachable), 'Can receive marketing'),
+                  Kpi(fmtInt(s.optedOut), 'Opted out'),
+                ]),
+              ]),
+            ),
+          ),
+          const SectionLabel('Segments'),
+          AsyncSection<List<ToolRow>>(
+            segments,
+            onRetry: () => ref.invalidate(segmentsProvider),
+            data: (rows) => rows.isEmpty
+                ? const EmptyState('No segments yet',
+                    hint: 'Create named audiences on the web or from contacts.')
+                : MenuGroup([
+                    for (final r in rows)
+                      MenuRow(
+                        icon: Icons.groups_2_outlined,
+                        title: r.title,
+                        subtitle: r.subtitle,
+                        trailing: r.badge == null ? null : Pill(r.badge!),
+                      ),
+                  ]),
+          ),
+          const SizedBox(height: 14),
+          const Callout(
+              'People who opted out are removed from every broadcast automatically, '
+              'whatever audience you pick.'),
+        ],
+      ),
+    );
+  }
+}
+
+// ---- Reports -------------------------------------------------------------------
+
+class ReportsScreen extends ConsumerWidget {
+  const ReportsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(broadcastsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Campaign reports')),
+      body: TabPage(
+        onRefresh: () => ref.refresh(broadcastsProvider.future),
+        children: [
+          AsyncSection(
+            list,
+            onRetry: () => ref.invalidate(broadcastsProvider),
+            data: (l) {
+              final t = _Totals(l);
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                KpiGrid([
+                  Kpi(fmtInt(t.recipients), 'Recipients'),
+                  Kpi(fmtInt(t.delivered), 'Delivered',
+                      hint: '${t.pct(t.delivered, t.sent)} of accepted'),
+                  Kpi(fmtInt(t.replied), 'Replies',
+                      hint: '${t.pct(t.replied, t.delivered)} of delivered'),
+                  Kpi(fmtInt(t.failed), 'Failed'),
+                ]),
+                const SectionLabel('Funnel, all campaigns'),
+                SoftCard(
+                  child: Bars(
+                    [t.recipients, t.sent, t.delivered, t.read, t.replied],
+                    const ['Target', 'Sent', 'Delivered', 'Read', 'Replied'],
+                  ),
+                ),
+                const SectionLabel('Campaigns',
+                    trailing: Text('Tap to inspect',
+                        style: TextStyle(color: C.muted, fontSize: 12))),
+                l.isEmpty
+                    ? const EmptyState('No campaigns yet')
+                    : CampaignList(l),
+              ]);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---- Send queue ("approvals") ---------------------------------------------------
+
+/// The prototype's approval queue. This backend has no approval step: a
+/// created broadcast goes straight to the send queue. So this lists what is
+/// waiting to go out, and says plainly that nothing awaits sign-off.
+/// Approval queue + send queue (handoff C03). With approval on, a campaign
+/// created by someone without approval rights waits here until an admin or
+/// owner approves or rejects it; approving is when it is charged and sent.
+class ApprovalsScreen extends ConsumerWidget {
+  const ApprovalsScreen({super.key});
+
+  Future<void> _approve(BuildContext context, WidgetRef ref, PendingCampaign p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Approve “${p.name}”?'),
+        content: Text(p.scheduledAt != null && p.scheduledAt!.isAfter(DateTime.now())
+            ? 'It will be sent to ${fmtInt(p.recipients)} contacts at ${fmtDate(p.scheduledAt)}.'
+            : 'It will start sending to ${fmtInt(p.recipients)} contacts now.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.accent),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Approve')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final status = await approveCampaign(ref.read(apiProvider), p.id);
+      ref.invalidate(pendingApprovalsProvider);
+      ref.invalidate(broadcastsProvider);
+      if (context.mounted) {
+        toast(context, status == 'scheduled' ? 'Approved and scheduled' : 'Approved — sending now');
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+  }
+
+  Future<void> _reject(BuildContext context, WidgetRef ref, PendingCampaign p) async {
+    final ctl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Reject “${p.name}”?'),
+        content: TextField(
+          controller: ctl,
+          maxLength: 500,
+          decoration: const InputDecoration(labelText: 'Reason (shown to the creator)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.bad),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Reject')),
+        ],
+      ),
+    );
+    final reason = ctl.text.trim();
+    ctl.dispose();
+    if (ok != true) return;
+    try {
+      await rejectCampaign(ref.read(apiProvider), p.id, reason);
+      ref.invalidate(pendingApprovalsProvider);
+      ref.invalidate(broadcastsProvider);
+      if (context.mounted) toast(context, 'Rejected');
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+  }
+
+  Future<void> _pickMode(BuildContext context, WidgetRef ref, String current) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Campaign approval',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          for (final e in approvalModes.entries)
+            ListTile(
+              leading: Icon(e.key == current
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off,
+                  color: C.accent),
+              title: Text(e.value),
+              onTap: () => Navigator.pop(c, e.key),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (chosen == null || chosen == current || !context.mounted) return;
+    await _save(context, ref, {'approval_mode': chosen},
+        'Approval: ${approvalModes[chosen]}');
+  }
+
+  Future<void> _save(BuildContext context, WidgetRef ref,
+      Map<String, Object?> changes, String done) async {
+    try {
+      await saveCampaignPolicy(ref.read(apiProvider), changes);
+      ref.invalidate(campaignPolicyProvider);
+      if (context.mounted) toast(context, done);
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+  }
+
+  /// Spend controls: a recipient count, or empty for "no limit".
+  Future<void> _editLimit(BuildContext context, WidgetRef ref, String key,
+      String title, String help, int? current) async {
+    final ctl = TextEditingController(text: current?.toString() ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(help, style: const TextStyle(color: C.muted, fontSize: 13)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: ctl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+                labelText: 'Recipients', hintText: 'Empty = no limit'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.accent),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    final raw = ctl.text.trim();
+    ctl.dispose();
+    if (ok != true || !context.mounted) return;
+    final n = raw.isEmpty ? null : int.tryParse(raw);
+    if (raw.isNotEmpty && (n == null || n < 1)) {
+      toast(context, 'Enter a whole number, or leave it empty');
+      return;
+    }
+    await _save(context, ref, {key: n}, n == null ? '$title removed' : '$title: ${fmtInt(n)}');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(broadcastsProvider);
+    final pending = ref.watch(pendingApprovalsProvider);
+    final policy = ref.watch(campaignPolicyProvider);
+    final mode = policy.whenData((p) => p.mode);
+    final role = ref.watch(authProvider).workspace?.role;
+    final admin = isAdminRole(role);
+    final me = Supabase.instance.client.auth.currentUser?.id;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Approvals & send queue')),
+      body: TabPage(
+        onRefresh: () async {
+          ref.invalidate(pendingApprovalsProvider);
+          ref.invalidate(campaignPolicyProvider);
+          ref.invalidate(broadcastsProvider);
+          await ref.read(broadcastsProvider.future);
+        },
+        children: [
+          policy.when(
+            data: (p) => MenuGroup([
+              MenuRow(
+                icon: Icons.verified_user_outlined,
+                title: 'Campaign approval',
+                subtitle: approvalModes[p.mode] ?? p.mode,
+                onTap: admin ? () => _pickMode(context, ref, p.mode) : null,
+                trailing: admin ? null : const Text('Set by admins',
+                    style: TextStyle(color: C.muted, fontSize: 11)),
+              ),
+              MenuRow(
+                icon: Icons.groups_outlined,
+                title: 'Approval above',
+                subtitle: p.approvalAbove == null
+                    ? 'No size threshold'
+                    : 'Campaigns to more than ${fmtInt(p.approvalAbove!)} contacts always need approval',
+                onTap: admin
+                    ? () => _editLimit(context, ref, 'approval_above_recipients',
+                        'Approval threshold',
+                        'Campaigns to more people than this need an admin to approve, whoever creates them.',
+                        p.approvalAbove)
+                    : null,
+              ),
+              MenuRow(
+                icon: Icons.block,
+                title: 'Maximum per campaign',
+                subtitle: p.maxRecipients == null
+                    ? 'No ceiling (your plan’s message limit still applies)'
+                    : 'Up to ${fmtInt(p.maxRecipients!)} contacts per campaign',
+                onTap: admin
+                    ? () => _editLimit(context, ref, 'max_recipients',
+                        'Maximum per campaign',
+                        'A campaign to more people than this is refused.',
+                        p.maxRecipients)
+                    : null,
+              ),
+            ]),
+            loading: () => const SizedBox(height: 8),
+            error: (e, _) => Callout('Approval settings unavailable: $e'),
+          ),
+          AsyncSection(
+            pending,
+            onRetry: () => ref.invalidate(pendingApprovalsProvider),
+            data: (l) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SectionLabel('Waiting for approval',
+                  trailing: Text('${l.length}',
+                      style: const TextStyle(color: C.muted, fontSize: 12))),
+              if (l.isEmpty)
+                const EmptyState('No campaign is waiting for approval')
+              else
+                for (final p in l)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SoftCard(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 6,
+                          children: [
+                            Text(p.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800, fontSize: 15)),
+                            KeyValueRow('Template', p.template),
+                            KeyValueRow('Audience', '${fmtInt(p.recipients)} contacts'),
+                            KeyValueRow('Submitted by', p.submittedBy),
+                            KeyValueRow('Send', p.scheduledAt == null
+                                ? 'As soon as approved'
+                                : fmtDate(p.scheduledAt)),
+                            if (admin)
+                              Row(spacing: 10, children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => _reject(context, ref, p),
+                                    child: const Text('Reject'),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: FilledButton(
+                                    style: FilledButton.styleFrom(
+                                        backgroundColor: C.accent),
+                                    onPressed: mode.value == 'everyone' &&
+                                            p.submittedById == me
+                                        ? null
+                                        : () => _approve(context, ref, p),
+                                    child: Text(mode.value == 'everyone' &&
+                                            p.submittedById == me
+                                        ? 'Needs another admin'
+                                        : 'Approve'),
+                                  ),
+                                ),
+                              ])
+                            else
+                              const Text('An admin or owner approves this.',
+                                  style: TextStyle(color: C.muted, fontSize: 12)),
+                          ]),
+                    ),
+                  ),
+            ]),
+          ),
+          AsyncSection(
+            list,
+            onRetry: () => ref.invalidate(broadcastsProvider),
+            data: (l) {
+              final queued = l
+                  .where((b) => const {'scheduled', 'queued', 'sending'}.contains(b.status))
+                  .toList();
+              final rejected = l.where((b) => b.status == 'rejected').take(10).toList();
+              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SectionLabel('Waiting to send',
+                    trailing: Text('${queued.length}',
+                        style: const TextStyle(color: C.muted, fontSize: 12))),
+                queued.isEmpty
+                    ? const EmptyState('Nothing is waiting to send')
+                    : CampaignList(queued),
+                if (rejected.isNotEmpty) ...[
+                  const SectionLabel('Recently rejected'),
+                  CampaignList(rejected),
+                ],
+              ]);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

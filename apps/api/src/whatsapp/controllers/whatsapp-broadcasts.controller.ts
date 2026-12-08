@@ -9,6 +9,7 @@ import {
   HttpStatus,
   UseGuards,
   Logger,
+  Put,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { RequiresEntitlement } from '../../subscription/guards/entitlement.guard';
@@ -23,6 +24,21 @@ import {
   type VariableMapping,
 } from '../services/dashboard-broadcast.service';
 import { BroadcastScheduleService } from '../queues/broadcast-schedule.service';
+import { BroadcastApprovalService } from '../services/broadcast-approval.service';
+import type {
+  ApprovalMode,
+  CampaignPolicy,
+} from '../services/dashboard-broadcast.service';
+
+const APPROVAL_MODES: ApprovalMode[] = ['off', 'agents', 'everyone'];
+
+function policyJson(p: CampaignPolicy) {
+  return {
+    approval_mode: p.mode,
+    approval_above_recipients: p.approvalAboveRecipients,
+    max_recipients: p.maxRecipients,
+  };
+}
 
 /**
  * Dashboard broadcast endpoints (the New Broadcast wizard):
@@ -43,7 +59,117 @@ export class WhatsappBroadcastsController {
     private readonly prisma: PrismaService,
     private readonly broadcasts: DashboardBroadcastService,
     private readonly schedule: BroadcastScheduleService,
+    private readonly approvals: BroadcastApprovalService,
   ) {}
+
+  // ---- Campaign approval (migration 112) --------------------------------
+  // Under `broadcast-approvals/` rather than `broadcasts/...` so a static
+  // segment can never be captured by `broadcasts/:id`.
+
+  /** GET /whatsapp/broadcast-approvals/policy — any member may read it. */
+  @Get('broadcast-approvals/policy')
+  async getPolicy(@CurrentAccount() account: SupabaseAccountContext) {
+    return policyJson(await this.approvals.getPolicy(account.accountId));
+  }
+
+  /**
+   * PUT /whatsapp/broadcast-approvals/policy — admin+.
+   * { approval_mode, approval_above_recipients?, max_recipients? }
+   * A limit sent as null clears it; one left out keeps its value.
+   */
+  @Put('broadcast-approvals/policy')
+  @RequireRole('admin')
+  async setPolicy(
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Body()
+    body: {
+      approval_mode?: string;
+      approval_above_recipients?: unknown;
+      max_recipients?: unknown;
+    },
+    @Res() res: Response,
+  ) {
+    const current = await this.approvals.getPolicy(account.accountId);
+    const mode = (body?.approval_mode ?? current.mode) as ApprovalMode;
+    if (!APPROVAL_MODES.includes(mode)) {
+      return res
+        .status(HttpStatus.BAD_REQUEST)
+        .json({ error: "approval_mode must be 'off', 'agents' or 'everyone'" });
+    }
+    const limit = (v: unknown, keep: number | null): number | null | 'bad' => {
+      if (v === undefined) return keep;
+      if (v === null || v === '') return null;
+      const n = Number(v);
+      return Number.isInteger(n) && n >= 1 && n <= 10_000_000 ? n : 'bad';
+    };
+    const above = limit(
+      body?.approval_above_recipients,
+      current.approvalAboveRecipients,
+    );
+    const max = limit(body?.max_recipients, current.maxRecipients);
+    if (above === 'bad' || max === 'bad') {
+      return res.status(HttpStatus.BAD_REQUEST).json({
+        error: 'Limits must be whole numbers of at least 1, or empty.',
+      });
+    }
+    const saved = await this.approvals.setPolicy(
+      account.accountId,
+      account.userId,
+      {
+        mode,
+        approvalAboveRecipients: above,
+        maxRecipients: max,
+      },
+    );
+    return res.status(HttpStatus.OK).json(policyJson(saved));
+  }
+
+  /** GET /whatsapp/broadcast-approvals/pending — the approval queue. */
+  @Get('broadcast-approvals/pending')
+  async pending(@CurrentAccount() account: SupabaseAccountContext) {
+    return { broadcasts: await this.approvals.listPending(account.accountId) };
+  }
+
+  /** GET /whatsapp/broadcast-approvals/:id — the decision log of one. */
+  @Get('broadcast-approvals/:id')
+  async approvalHistory(
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return { events: await this.approvals.history(account.accountId, id) };
+  }
+
+  /** POST /whatsapp/broadcast-approvals/:id/approve — admin+. */
+  @Post('broadcast-approvals/:id/approve')
+  @RequireRole('admin')
+  async approve(
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const r = await this.approvals.approve(
+      account.accountId,
+      account.userId,
+      id,
+    );
+    return { id, status: r.status };
+  }
+
+  /** POST /whatsapp/broadcast-approvals/:id/reject — admin+. */
+  @Post('broadcast-approvals/:id/reject')
+  @RequireRole('admin')
+  async reject(
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { reason?: string },
+  ) {
+    await this.approvals.reject(
+      account.accountId,
+      account.userId,
+      id,
+      typeof body?.reason === 'string' ? body.reason : null,
+    );
+    return { id, status: 'rejected' };
+  }
 
   @Post('broadcasts')
   @RequiresEntitlement('broadcasts')
@@ -84,6 +210,7 @@ export class WhatsappBroadcastsController {
         headerLocation: body?.header_location ?? null,
         buttonParams: body?.button_params ?? null,
         scheduledAt,
+        creatorRole: account.role,
       });
 
     // 'queued' matches what was actually written: the recipients exist
@@ -103,7 +230,14 @@ export class WhatsappBroadcastsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Res() res: Response,
   ) {
+    const before = await this.prisma.broadcasts.findFirst({
+      where: { id, account_id: account.accountId },
+      select: { status: true },
+    });
     const ok = await this.schedule.cancel(account.accountId, id);
+    if (ok && before?.status === 'pending_approval') {
+      await this.approvals.logCancelled(account.accountId, account.userId, id);
+    }
     if (!ok) {
       const exists = await this.prisma.broadcasts.findFirst({
         where: { id, account_id: account.accountId },

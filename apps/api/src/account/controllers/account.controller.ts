@@ -176,7 +176,14 @@ export class AccountController {
     // agency's client workspaces those are months apart.
     const rows = await this.prisma.account_members.findMany({
       where: { account_id: account.accountId },
-      select: { user_id: true, role: true, created_at: true },
+      select: {
+        user_id: true,
+        role: true,
+        created_at: true,
+        availability: true,
+        availability_at: true,
+        suspended_at: true,
+      },
       orderBy: { created_at: 'asc' },
     });
 
@@ -204,6 +211,9 @@ export class AccountController {
           avatar_url: p?.avatarUrl ?? null,
           role: r.role,
           joined_at: r.created_at,
+          availability: r.availability,
+          availability_at: r.availability_at,
+          suspended_at: r.suspended_at,
         };
       });
 

@@ -79,6 +79,53 @@ export interface CreateDashboardBroadcastParams {
    * silent "send now", which would surprise somebody who picked 9am.
    */
   scheduledAt?: Date | null;
+  /**
+   * The creator's role in this workspace. With campaign approval on
+   * (migration 112) it decides whether the broadcast is queued now or
+   * waits in 'pending_approval'. Omitted = treated as 'agent', the
+   * stricter answer.
+   */
+  creatorRole?: string;
+}
+
+/** off | agents | everyone — see migration 112. */
+export type ApprovalMode = 'off' | 'agents' | 'everyone';
+
+/** Per-workspace campaign rules (migrations 112 + 113). */
+export interface CampaignPolicy {
+  mode: ApprovalMode;
+  /** Above this many recipients, approval is required whatever the mode. */
+  approvalAboveRecipients: number | null;
+  /** Hard ceiling per campaign. */
+  maxRecipients: number | null;
+}
+
+export const DEFAULT_POLICY: CampaignPolicy = {
+  mode: 'off',
+  approvalAboveRecipients: null,
+  maxRecipients: null,
+};
+
+/**
+ * Pure: does a broadcast by this role, to this many people, need approval?
+ * The recipient threshold is a SPEND control, so it applies to every role.
+ */
+export function needsApproval(
+  policy: ApprovalMode | CampaignPolicy,
+  role: string,
+  recipients = 0,
+): boolean {
+  const p: CampaignPolicy =
+    typeof policy === 'string' ? { ...DEFAULT_POLICY, mode: policy } : policy;
+  if (
+    p.approvalAboveRecipients != null &&
+    recipients > p.approvalAboveRecipients
+  ) {
+    return true;
+  }
+  if (p.mode === 'everyone') return true;
+  if (p.mode === 'agents') return role !== 'owner' && role !== 'admin';
+  return false;
 }
 
 export const MIN_SCHEDULE_LEAD_MS = 60_000;
@@ -206,7 +253,29 @@ export class DashboardBroadcastService {
    * payment. Same shape and code as `EntitlementGuard`, so the web app has
    * one thing to render.
    */
-  private async assertCanSendBroadcast(
+  async approvalMode(accountId: string): Promise<ApprovalMode> {
+    return (await this.campaignPolicy(accountId)).mode;
+  }
+
+  async campaignPolicy(accountId: string): Promise<CampaignPolicy> {
+    const row = await this.prisma.campaign_policies.findUnique({
+      where: { account_id: accountId },
+      select: {
+        approval_mode: true,
+        approval_above_recipients: true,
+        max_recipients: true,
+      },
+    });
+    if (!row) return DEFAULT_POLICY;
+    const m = row.approval_mode;
+    return {
+      mode: m === 'agents' || m === 'everyone' ? m : 'off',
+      approvalAboveRecipients: row.approval_above_recipients ?? null,
+      maxRecipients: row.max_recipients ?? null,
+    };
+  }
+
+  async assertCanSendBroadcast(
     accountId: string,
     recipients: number,
   ): Promise<void> {
@@ -245,7 +314,7 @@ export class DashboardBroadcastService {
   ): Promise<{
     id: string;
     totalRecipients: number;
-    status: 'queued' | 'scheduled';
+    status: 'queued' | 'scheduled' | 'pending_approval';
   }> {
     const {
       name,
@@ -343,7 +412,26 @@ export class DashboardBroadcastService {
     // broadcast start on a plan with 300 messages left and stop
     // three-quarters of the way through — the worst outcome available,
     // because the recipients who did get it cannot be un-sent.
+    const policy = await this.campaignPolicy(accountId);
+    if (
+      policy.maxRecipients != null &&
+      contacts.length > policy.maxRecipients
+    ) {
+      throw new BadRequestException({
+        error:
+          `This campaign would reach ${contacts.length} contacts, above your ` +
+          `workspace limit of ${policy.maxRecipients} per campaign. Narrow the ` +
+          'audience or ask an admin to raise the limit.',
+      });
+    }
+
     await this.assertCanSendBroadcast(accountId, contacts.length);
+
+    const pending = needsApproval(
+      policy,
+      params.creatorRole ?? 'agent',
+      contacts.length,
+    );
 
     const broadcast = await this.prisma.broadcasts.create({
       data: {
@@ -367,7 +455,11 @@ export class DashboardBroadcastService {
         // fan-out there is a real interval between acceptance and the
         // first message. The orchestrator moves it to 'sending'.
         // 'scheduled' waits for BroadcastScheduleService to release it.
-        status: scheduledAt ? 'scheduled' : 'queued',
+        status: pending
+          ? 'pending_approval'
+          : scheduledAt
+            ? 'scheduled'
+            : 'queued',
         scheduled_at: scheduledAt,
         total_recipients: contacts.length,
       },
@@ -381,6 +473,25 @@ export class DashboardBroadcastService {
         status: 'pending',
       })),
     });
+
+    // Waiting for approval: nothing is queued and nothing is counted
+    // against the plan until an approver releases it
+    // (BroadcastApprovalService.approve does both).
+    if (pending) {
+      await this.prisma.broadcast_approvals.create({
+        data: {
+          account_id: accountId,
+          broadcast_id: broadcast.id,
+          decision: 'submitted',
+          actor_user_id: userId,
+        },
+      });
+      return {
+        id: broadcast.id,
+        totalRecipients: contacts.length,
+        status: 'pending_approval',
+      };
+    }
 
     // A scheduled broadcast is released by the scheduler at its time.
     if (!scheduledAt) await this.broadcastQueue.enqueueBroadcast(broadcast.id);

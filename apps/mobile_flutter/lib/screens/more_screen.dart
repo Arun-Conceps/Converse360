@@ -8,6 +8,9 @@ import '../core/inbox_logic.dart';
 import '../core/theme.dart';
 import '../state/app_lock.dart';
 import '../state/auth.dart';
+import '../state/data_c2.dart';
+import '../state/data_ops.dart';
+import '../ui/c2.dart' show AvailabilityDot;
 import '../ui/widgets.dart';
 
 /// More: a workspace header, then the menu grouped by what each item is for.
@@ -57,6 +60,37 @@ class MoreScreen extends ConsumerWidget {
               canSwitch: a.workspaces.length > 1,
               onTap: () => context.push('/select-workspace'),
             ),
+            if (w?.role == 'owner' || w?.role == 'admin') ...[
+              const _SectionTitle('Business'),
+              _Group(
+                children: [
+                _Row(
+                  icon: Icons.groups_outlined,
+                  title: 'Team & access',
+                  subtitle: 'Invite people, change roles',
+                  onTap: () => context.push('/team'),
+                ),
+                _Row(
+                  icon: Icons.bar_chart_rounded,
+                  title: 'Analytics',
+                  subtitle: 'Conversations, channels, agents',
+                  onTap: () => context.push('/analytics'),
+                ),
+                _Row(
+                  icon: Icons.credit_card_outlined,
+                  title: 'Plan & AI credits',
+                  subtitle: 'Subscription, seats and credit balance',
+                  onTap: () => context.push('/plan'),
+                ),
+                _Row(
+                  icon: Icons.monitor_heart_outlined,
+                  title: 'Account health',
+                  subtitle: 'WhatsApp number, templates, AI, billing',
+                  onTap: () => context.push('/health'),
+                ),
+                ],
+              ),
+            ],
             const _SectionTitle('Sales & CRM'),
             _Group(
               children: [
@@ -74,9 +108,46 @@ class MoreScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            const _SectionTitle('Campaigns'),
+            _Group(
+              children: [
+                _Row(
+                  icon: Icons.insights_outlined,
+                  title: 'Campaign reports',
+                  subtitle: 'Delivered, read and replied',
+                  onTap: () => context.push('/reports'),
+                ),
+                _Row(
+                  icon: Icons.groups_2_outlined,
+                  title: 'Audience',
+                  subtitle: 'Reachable contacts, opt-outs, segments',
+                  onTap: () => context.push('/audience'),
+                ),
+                _Row(
+                  icon: Icons.fact_check_outlined,
+                  title: 'Approvals & send queue',
+                  subtitle: 'Approve campaigns, see what is scheduled',
+                  onTap: () => context.push('/approvals'),
+                ),
+              ],
+            ),
             const _SectionTitle('Messaging'),
             _Group(
               children: [
+                _AvailabilityRow(),
+                if (w?.role != 'owner' && w?.role != 'admin')
+                  _Row(
+                    icon: Icons.speed,
+                    title: 'Service quality',
+                    subtitle: 'Response times and CSAT',
+                    onTap: () => context.push('/analytics'),
+                  ),
+                _Row(
+                  icon: Icons.task_alt,
+                  title: 'My tasks',
+                  subtitle: 'Chats waiting on your reply',
+                  onTap: () => context.push('/tasks'),
+                ),
                 _Row(
                   icon: Icons.notifications_none,
                   title: 'Notifications',
@@ -105,6 +176,17 @@ class MoreScreen extends ConsumerWidget {
                   title: 'AI agents',
                   subtitle: 'Status, mode and channels',
                   onTap: () => context.push('/tools?tab=3'),
+                ),
+              ],
+            ),
+            const _SectionTitle('Help'),
+            _Group(
+              children: [
+                _Row(
+                  icon: Icons.support_agent,
+                  title: 'Expert support',
+                  subtitle: 'Ask the Converse360 team for help',
+                  onTap: () => context.push('/support'),
                 ),
               ],
             ),
@@ -166,7 +248,7 @@ class MoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             const Center(
               child: Text(
-                'Converse360 · version 0.1.0',
+                'Converse360 · version 1.2.0',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),
@@ -473,6 +555,56 @@ class _Row extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// The caller's presence in THIS workspace (online / away / busy / offline).
+class _AvailabilityRow extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final v = ref.watch(myAvailabilityProvider).value ?? 'online';
+    Future<void> pick() async {
+      final chosen = await showModalBottomSheet<String>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Your status',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            for (final e in availabilityLabels.entries)
+              ListTile(
+                leading: AvailabilityDot(e.key, size: 14),
+                title: Text(e.value),
+                trailing: e.key == v ? const Icon(Icons.check, color: C.accent) : null,
+                onTap: () => Navigator.pop(c, e.key),
+              ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      );
+      if (chosen == null || chosen == v) return;
+      try {
+        await setMyAvailability(ref.read(apiProvider), chosen);
+        ref.invalidate(myAvailabilityProvider);
+        ref.invalidate(teamProvider);
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not update your status: $e')));
+        }
+      }
+    }
+
+    return _Row(
+      icon: Icons.circle_outlined,
+      title: 'Your status: ${availabilityLabels[v] ?? v}',
+      subtitle: 'Shown to your team in this workspace',
+      trailing: AvailabilityDot(v, size: 12),
+      onTap: pick,
     );
   }
 }
