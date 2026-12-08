@@ -16,6 +16,7 @@ import 'screens/contact_screen.dart';
 import 'screens/contacts_screen.dart';
 import 'screens/deals_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/profile_screen.dart';
 import 'screens/quick_replies_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/inbox_screen.dart';
@@ -103,6 +104,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           initialTab: int.tryParse(s.uri.queryParameters['tab'] ?? '') ?? 0,
         ),
       ),
+      GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
       GoRoute(
         path: '/notifications',
         builder: (_, _) => const NotificationsScreen(),

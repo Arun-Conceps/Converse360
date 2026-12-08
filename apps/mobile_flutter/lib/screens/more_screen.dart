@@ -6,13 +6,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/config.dart';
 import '../core/theme.dart';
 import '../state/access.dart';
-import '../state/app_lock.dart';
 import '../state/auth.dart';
 import '../state/data_c2.dart';
 import '../state/data_ops.dart';
-import '../ui/c2.dart' show AvailabilityDot;
+import '../ui/c2.dart' show AvailabilityDot, roleLabel;
 import '../ui/widgets.dart';
 import '../state/profile.dart';
+import 'profile_screen.dart';
 import 'profile_sheet.dart';
 import '../ui/notification_bell.dart';
 
@@ -26,7 +26,6 @@ class MoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final a = ref.watch(authProvider);
     final w = a.workspace;
-    final lockOn = ref.watch(appLockProvider).enabled;
     // What each role sees follows the handoff's permission matrix: Business
     // for owners/admins, Campaigns for whoever may create or approve them,
     // Messaging for whoever answers chats (everyone but a viewer).
@@ -35,21 +34,6 @@ class MoreScreen extends ConsumerWidget {
     final showCampaigns = access.createCampaigns || access.approveCampaigns;
     final showMessaging = access.reply && view != RoleView.campaign;
 
-    Future<void> toggleLock(bool on) async {
-      final ok = await ref.read(appLockProvider.notifier).setEnabled(on);
-      if (!ok && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              on
-                  ? 'Set up a fingerprint or screen lock on this phone first.'
-                  : 'Could not confirm it is you.',
-            ),
-          ),
-        );
-      }
-    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('More'),
@@ -72,6 +56,8 @@ class MoreScreen extends ConsumerWidget {
               canSwitch: a.workspaces.length > 1,
               onTap: () => context.push('/select-workspace'),
             ),
+            const SizedBox(height: 12),
+            const FingerprintCard(),
             if (access.manageTeam) ...[
               const _SectionTitle('Business'),
               _Group(
@@ -211,25 +197,6 @@ class MoreScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const _SectionTitle('Security'),
-            _Group(
-              children: [
-                _Row(
-                  icon: Icons.fingerprint,
-                  title: 'App lock',
-                  subtitle: lockOn
-                      ? 'On: fingerprint, face or screen lock'
-                      : 'Off: ask for fingerprint, face or screen lock',
-                  onTap: () => toggleLock(!lockOn),
-                  trailing: Switch(
-                    value: lockOn,
-                    activeThumbColor: Colors.white,
-                    activeTrackColor: C.accent,
-                    onChanged: toggleLock,
-                  ),
-                ),
-              ],
-            ),
             const _SectionTitle('Account'),
             _Group(
               children: [
@@ -306,6 +273,9 @@ class MoreScreen extends ConsumerWidget {
 
 /// The person and the workspace, on a white card: photo, name, email and
 /// role, an Edit profile button, and the workspace (tap to switch).
+/// Compact profile card: photo, name, email and role, with Edit on the
+/// right (opens My profile). The workspace line appears only when there is
+/// another workspace to switch to.
 class _Header extends ConsumerWidget {
   const _Header({
     required this.name,
@@ -323,99 +293,80 @@ class _Header extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = ref.watch(myProfileProvider).value;
-    final roleLabel = role.isEmpty
-        ? ''
-        : '${role[0].toUpperCase()}${role.substring(1)}';
+    final roleText = role.isEmpty ? '' : roleLabel(role);
     return Container(
-      decoration: cardDecoration(radius: 24),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            spacing: 14,
-            children: [
+      decoration: cardDecoration(radius: 22),
+      child: Column(children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: () => context.push('/profile'),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(spacing: 14, children: [
               const ProfileAvatar(size: 62),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Text(
-                      p?.displayName ?? (email ?? ''),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: C.fg,
-                      ),
-                    ),
-                    if (email != null)
-                      Text(
-                        email!,
+                    Text(p?.displayName ?? (email ?? ''),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13, color: C.muted),
-                      ),
-                    if (roleLabel.isNotEmpty)
+                        style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: C.fg)),
+                    if (email != null)
+                      Text(email!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              const TextStyle(fontSize: 13, color: C.muted)),
+                    if (roleText.isNotEmpty)
                       Container(
                         margin: const EdgeInsets.only(top: 4),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
-                        ),
+                            horizontal: 10, vertical: 3),
                         decoration: BoxDecoration(
-                          color: C.accentSoft,
+                          color: const Color(0xFFF0F2F5),
                           borderRadius: BorderRadius.circular(99),
                         ),
-                        child: Text(
-                          roleLabel,
-                          style: const TextStyle(
-                            color: C.accent,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+                          const Icon(Icons.verified_user_outlined,
+                              size: 14, color: C.muted),
+                          Text(roleText,
+                              style: const TextStyle(
+                                  color: C.muted,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700)),
+                        ]),
                       ),
                   ],
                 ),
               ),
-            ],
+              const Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.edit_outlined, color: C.accent, size: 22),
+                Text('Edit',
+                    style: TextStyle(
+                        color: C.accent, fontWeight: FontWeight.w800)),
+              ]),
+            ]),
           ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => showEditProfile(context),
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: const Text('Edit profile'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: C.fg,
-              minimumSize: const Size.fromHeight(44),
-              side: const BorderSide(color: Color(0xFFE1E6EC)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-              textStyle: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(height: 4),
+        ),
+        if (canSwitch) ...[
+          const Divider(height: 1),
           ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
             leading: const Icon(Icons.business_outlined, color: C.muted),
-            title: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(
-              canSwitch ? 'Workspace · tap to switch' : 'Workspace',
-            ),
-            trailing: canSwitch ? const Icon(Icons.swap_horiz) : null,
-            onTap: canSwitch ? onTap : null,
+            title: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Workspace · tap to switch'),
+            trailing: const Icon(Icons.swap_horiz),
+            onTap: onTap,
           ),
         ],
-      ),
+      ]),
     );
   }
 }
