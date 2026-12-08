@@ -225,14 +225,15 @@ class SectionLabel extends StatelessWidget {
 }
 
 /// White rounded card with a soft shadow — the surface every list sits on.
-BoxDecoration cardDecoration({double radius = 16}) => BoxDecoration(
+BoxDecoration cardDecoration({double radius = 18}) => BoxDecoration(
       color: C.surface,
       borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: const Color(0xFFE6ECE8)),
       boxShadow: [
         BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 3)),
+            color: const Color(0xFF1B3A6B).withValues(alpha: 0.06),
+            blurRadius: 18,
+            offset: const Offset(0, 6)),
       ],
     );
 

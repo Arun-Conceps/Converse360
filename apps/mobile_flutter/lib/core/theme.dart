@@ -24,6 +24,47 @@ const kBrandGradient = LinearGradient(
   colors: [Color(0xFF0B7A5C), Color(0xFF0E9F76)],
 );
 
+/// The page backdrop: a warm cream wash at the top fading through mint to a
+/// soft blue at the bottom, instead of a flat grey. White cards sit on it.
+const kPageGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFFFFF3D3), Color(0xFFF1F8F2), Color(0xFFE3ECFA)],
+  stops: [0, 0.45, 1],
+);
+
+/// Edge of the floating nav bar: the same three hues, stronger.
+const kNavEdgeGradient = LinearGradient(
+  colors: [Color(0xFFF5DC8E), Color(0xFFA9DCC6), Color(0xFFAFC6F2)],
+);
+
+/// Paints [kPageGradient] behind EVERY route, so each screen gets the shade
+/// with no per-screen code and a pushed page still covers the one beneath
+/// (scaffolds are transparent; this box is what makes a page opaque).
+class _ShadedPages extends PageTransitionsBuilder {
+  const _ShadedPages();
+  static const _platform = PageTransitionsTheme();
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return _platform.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      DecoratedBox(
+        decoration: const BoxDecoration(gradient: kPageGradient),
+        child: child,
+      ),
+    );
+  }
+}
+
 /// Spec section 4: 44pt minimum touch targets.
 const double kHit = 44;
 
@@ -31,21 +72,41 @@ ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: C.accent)
       .copyWith(primary: C.accent, surface: C.surface);
   OutlineInputBorder border() => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: C.line),
-      );
+    borderRadius: BorderRadius.circular(10),
+    borderSide: const BorderSide(color: C.line),
+  );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: C.bg,
-    appBarTheme: const AppBarTheme(
+    scaffoldBackgroundColor: Colors.transparent,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _ShadedPages(),
+        TargetPlatform.iOS: _ShadedPages(),
+        TargetPlatform.windows: _ShadedPages(),
+        TargetPlatform.macOS: _ShadedPages(),
+        TargetPlatform.linux: _ShadedPages(),
+      },
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: C.surface,
+      surfaceTintColor: Colors.transparent,
+    ),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: C.surface,
+      surfaceTintColor: Colors.transparent,
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.transparent,
       foregroundColor: C.fg,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle:
-          TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: C.fg),
+      titleTextStyle: TextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        color: C.fg,
+      ),
     ),
     // Selected tab: filled icon on a green pill, green bold label. The rest stay
     // muted, so where you are is the only coloured thing in the bar.
@@ -55,20 +116,25 @@ ThemeData buildTheme() {
       elevation: 0,
       height: 70,
       indicatorColor: C.accent,
-      indicatorShape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      indicatorShape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
-            size: 23,
-            color: s.contains(WidgetState.selected) ? Colors.white : C.muted,
-          )),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
-            fontSize: 12,
-            fontWeight: s.contains(WidgetState.selected)
-                ? FontWeight.w700
-                : FontWeight.w500,
-            color: s.contains(WidgetState.selected) ? C.accent : C.muted,
-          )),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          size: 23,
+          color: s.contains(WidgetState.selected) ? Colors.white : C.muted,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? C.accent : C.muted,
+        ),
+      ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
