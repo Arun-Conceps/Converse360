@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/data.dart';
 import '../ui/widgets.dart';
+import '../ui/notification_bell.dart';
 
 const _channelLabel = {
   Channel.whatsapp: 'WhatsApp',
@@ -45,6 +46,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 style: const TextStyle(
                     fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
         ]),
+        actions: bellActions,
       ),
       body: Column(children: [
         SearchField(

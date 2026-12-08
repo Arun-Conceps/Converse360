@@ -7,9 +7,9 @@ import '../core/theme.dart';
 import '../state/access.dart';
 import '../state/auth.dart';
 import '../state/data.dart';
-import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import 'home_insights.dart';
+import '../ui/notification_bell.dart';
 import 'role_header.dart';
 import 'sign_in_success.dart';
 
@@ -29,9 +29,6 @@ class HomeScreen extends ConsumerWidget {
     final auth = ref.watch(authProvider);
     final convs = ref.watch(conversationsProvider).value ?? const [];
     final unread = convs.fold<int>(0, (a, c) => a + c.unreadCount);
-    final alerts =
-        ref.watch(notificationsProvider).value?.where((n) => n.unread).length ??
-        0;
     final attention = convs.where((c) => c.unreadCount > 0).take(5).toList();
     final open = convs.where((c) => !c.isClosed).length;
     final mine = convs.where((c) => c.assignedAgentId == auth.userId).length;
@@ -48,7 +45,7 @@ class HomeScreen extends ConsumerWidget {
         actions: [
           const LogoPill(),
           const SizedBox(width: 8),
-          _Bell(count: alerts, onTap: () => context.push('/notifications')),
+          const NotificationBell(),
           const SizedBox(width: 16),
         ],
       ),
@@ -167,71 +164,6 @@ class HomeScreen extends ConsumerWidget {
 }
 
 /// Bell in a soft green circle; the green count badge sits on its top-right.
-class _Bell extends StatelessWidget {
-  const _Bell({required this.count, required this.onTap});
-  final int count;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: count > 0 ? 'Notifications, $count unread' : 'Notifications',
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox(
-        width: 46,
-        height: 46,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE4E8EE)),
-              ),
-              child: Center(
-                child: Icon(
-                  count > 0
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_none_rounded,
-                  color: C.fg,
-                  size: 25,
-                ),
-              ),
-            ),
-            if (count > 0)
-              Positioned(
-                top: -3,
-                right: -3,
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minWidth: 20,
-                    minHeight: 20,
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: C.accent,
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                  child: Text(
-                    count > 99 ? '99+' : '$count',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
 
 /// The first card on Home: white on the shaded page (like the BGR app's
 /// "Today's sales" card) — live dot and date, one big figure, a pill, and a

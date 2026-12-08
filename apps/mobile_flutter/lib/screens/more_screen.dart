@@ -14,6 +14,7 @@ import '../ui/c2.dart' show AvailabilityDot;
 import '../ui/widgets.dart';
 import '../state/profile.dart';
 import 'profile_sheet.dart';
+import '../ui/notification_bell.dart';
 
 /// More: a workspace header, then the menu grouped by what each item is for.
 /// One accent colour throughout; only Sign out is red, because it is the one
@@ -51,7 +52,9 @@ class MoreScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('More')),
+      appBar: AppBar(title: const Text('More'),
+        actions: bellActions,
+      ),
       // Bottom inset = the floating nav bar, which the page scrolls behind.
       body: MaxWidth(
         child: ListView(

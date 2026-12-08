@@ -9,6 +9,7 @@ import '../../state/auth.dart';
 import '../../state/data_c2.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
+import '../../ui/notification_bell.dart';
 
 void openWeb(String path) => launchUrl(Uri.parse('${Config.webUrl}$path'),
     mode: LaunchMode.externalApplication);
@@ -48,7 +49,9 @@ class PlanScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Plan & billing')),
+      appBar: AppBar(title: const Text('Plan & billing'),
+        actions: bellActions,
+      ),
       body: TabPage(onRefresh: refresh, children: [
         AsyncSection(
           plan,

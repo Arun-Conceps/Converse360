@@ -9,6 +9,7 @@ import '../../state/auth.dart';
 import '../../state/data.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
+import '../../ui/notification_bell.dart';
 
 /// The customer spoke last: their message is newer than anything we sent.
 bool awaitingReply(Conversation c) {
@@ -35,7 +36,9 @@ class TasksScreen extends ConsumerWidget {
     final convs = ref.watch(conversationsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My tasks')),
+      appBar: AppBar(title: const Text('My tasks'),
+        actions: bellActions,
+      ),
       body: TabPage(
         onRefresh: () => ref.refresh(conversationsProvider.future),
         children: [

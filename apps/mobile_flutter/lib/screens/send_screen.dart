@@ -10,6 +10,7 @@ import '../state/auth.dart';
 import '../core/theme.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
+import '../ui/notification_bell.dart';
 
 /// Broadcast reports, the template list, and "New broadcast" (spec 3.5).
 ///
@@ -36,7 +37,9 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Campaigns'), titleSpacing: 16),
+      appBar: AppBar(title: const Text('Campaigns'), titleSpacing: 16,
+        actions: bellActions,
+      ),
       // Only Campaign Managers (or owners/admins) create campaigns; an
       // approver without that grant reviews here but cannot start one.
       floatingActionButton: currentAccess(ref).createCampaigns
