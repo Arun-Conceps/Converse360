@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../core/inbox_logic.dart';
 import '../core/theme.dart';
+import '../state/access.dart';
 import '../state/auth.dart';
 import '../state/data.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import 'home_insights.dart';
+import 'role_header.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -31,25 +33,13 @@ class HomeScreen extends ConsumerWidget {
     final attention = convs.where((c) => c.unreadCount > 0).take(5).toList();
     final open = convs.where((c) => !c.isClosed).length;
     final mine = convs.where((c) => c.assignedAgentId == auth.userId).length;
+    final view = ref.watch(roleViewProvider);
+    final agentView = view == RoleView.agent;
 
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Home'),
-            if (auth.workspace != null)
-              Text(
-                auth.workspace!.name,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: C.muted,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-          ],
-        ),
+        title: const RoleHeader(),
         actions: [
           _Bell(count: alerts, onTap: () => context.push('/notifications')),
           const SizedBox(width: 12),
@@ -83,6 +73,7 @@ class HomeScreen extends ConsumerWidget {
                       unread: unread,
                       onOpen: () => context.go('/inbox'),
                     ),
+                    if (agentView) ...[
                     const SectionLabel('Overview'),
                     IntrinsicHeight(
                       child: Row(
@@ -146,7 +137,8 @@ class HomeScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
-                    const HomeInsights(),
+                    ],
+                    HomeInsights(view: view),
                   ],
                 ),
               ),

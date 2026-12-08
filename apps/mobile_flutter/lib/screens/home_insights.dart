@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/models_more.dart';
 import '../core/theme.dart';
+import '../state/access.dart';
 import '../state/auth.dart';
 import '../state/data.dart';
 import '../state/data_c2.dart';
@@ -26,6 +27,8 @@ void refreshHomeInsights(WidgetRef ref) {
   ref.invalidate(responseTimesProvider(7));
   ref.invalidate(csatProvider(30));
   ref.invalidate(pendingApprovalsProvider);
+  ref.invalidate(audienceStatsProvider);
+  ref.invalidate(accessProvider);
 }
 
 /// Follow-ups: what needs THIS person's reply, and how urgently.
@@ -92,21 +95,124 @@ class HomeFollowUps extends ConsumerWidget {
   }
 }
 
-/// This week, business snapshot (admins), latest campaign and shortcuts.
+/// The rest of Home, by role view (handoff M01 / A01 / C01).
 class HomeInsights extends ConsumerWidget {
-  const HomeInsights({super.key});
+  const HomeInsights({super.key, required this.view});
+  final RoleView view;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(authProvider).workspace?.role;
-    final admin = isAdminRole(role);
-    final week = ref.watch(analyticsProvider(Period.week));
+    final access = currentAccess(ref);
     final broadcasts = ref.watch(broadcastsProvider).value ?? const [];
+    final latest = broadcasts.isEmpty ? null : broadcasts.first;
 
+    Widget latestCampaign() => latest == null
+        ? const SizedBox.shrink()
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SectionLabel('Latest campaign',
+                trailing: TextButton(
+                    onPressed: () => context.push('/reports'),
+                    child: const Text('All reports'))),
+            _CampaignCard(latest),
+          ]);
+
+    return switch (view) {
+      // M01 — business dashboard: status, health, actionable alerts,
+      // shortcuts to invite, top up, approvals, billing, support, analytics.
+      RoleView.management => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (access.approveCampaigns) const _ApprovalsBanner(),
+            const SectionLabel('Business'),
+            const _BusinessGrid(),
+            const _ServiceCard(),
+            const _ThisWeek(),
+            latestCampaign(),
+            const SectionLabel('Shortcuts'),
+            QuickActions([
+              QuickAction('Invite agent',
+                  icon: Icons.person_add_alt_1,
+                  onTap: () => context.push('/team')),
+              QuickAction('Top up credits',
+                  icon: Icons.bolt_outlined,
+                  onTap: () => context.push('/credits')),
+              QuickAction('Approvals',
+                  icon: Icons.verified_user_outlined,
+                  onTap: () => context.push('/approvals')),
+              QuickAction('Billing',
+                  icon: Icons.credit_card_outlined,
+                  onTap: () => context.push('/plan')),
+              QuickAction('Account health',
+                  icon: Icons.monitor_heart_outlined,
+                  onTap: () => context.push('/health')),
+              QuickAction('Expert support',
+                  icon: Icons.support_agent,
+                  onTap: () => context.push('/support')),
+            ]),
+          ],
+        ),
+      // A01 — the agent's day: their own pace and the inbox.
+      RoleView.agent => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _ServiceCard(),
+            const SectionLabel('Shortcuts'),
+            QuickActions([
+              QuickAction('My tasks',
+                  icon: Icons.task_alt, onTap: () => context.go('/a/tasks')),
+              QuickAction('Quick replies',
+                  icon: Icons.bolt_outlined,
+                  onTap: () => context.push('/quick-replies')),
+              QuickAction('Deals',
+                  icon: Icons.view_kanban_outlined,
+                  onTap: () => context.push('/deals')),
+              QuickAction('Expert support',
+                  icon: Icons.support_agent,
+                  onTap: () => context.push('/support')),
+            ]),
+          ],
+        ),
+      // C01 — campaign execution and performance.
+      RoleView.campaign => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (access.approveCampaigns) const _ApprovalsBanner(),
+            const _CampaignKpis(),
+            latestCampaign(),
+            const SectionLabel('Shortcuts'),
+            QuickActions([
+              if (access.createCampaigns)
+                QuickAction('New campaign',
+                    icon: Icons.add_circle_outline,
+                    onTap: () => context.push('/broadcasts/new')),
+              QuickAction('Approvals',
+                  icon: Icons.verified_user_outlined,
+                  onTap: () => context.push('/approvals')),
+              QuickAction('Audience',
+                  icon: Icons.groups_2_outlined,
+                  onTap: () => context.go('/c/audience')),
+              QuickAction('Reports',
+                  icon: Icons.insights_outlined,
+                  onTap: () => context.go('/c/reports')),
+              QuickAction('Expert support',
+                  icon: Icons.support_agent,
+                  onTap: () => context.push('/support')),
+            ]),
+          ],
+        ),
+    };
+  }
+}
+
+class _ThisWeek extends ConsumerWidget {
+  const _ThisWeek();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final week = ref.watch(analyticsProvider(Period.week));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionLabel('This week',
           trailing: TextButton(
-              onPressed: () => context.push('/analytics'),
+              onPressed: () => context.go('/m/analytics'),
               child: const Text('Analytics'))),
       AsyncSection(
         week,
@@ -115,8 +221,8 @@ class HomeInsights extends ConsumerWidget {
           child: Column(children: [
             Row(children: [
               _Figure(fmtInt(s.conversations), 'Conversations'),
-              _Figure(fmtInt(s.newContacts), 'New contacts'),
-              _Figure(fmtInt(s.closed), 'Closed'),
+              _Figure(fmtInt(s.newContacts), 'New leads'),
+              _Figure(fmtInt(s.openNow), 'Open now'),
             ]),
             const SizedBox(height: 14),
             Bars([for (final b in s.trend) b.value],
@@ -125,42 +231,43 @@ class HomeInsights extends ConsumerWidget {
           ]),
         ),
       ),
-      const _ServiceCard(),
-      if (admin) const _ApprovalsBanner(),
-      if (admin) ...[
-        const SectionLabel('Business'),
-        const _BusinessGrid(),
-      ],
-      if (broadcasts.isNotEmpty) ...[
-        SectionLabel('Latest campaign',
-            trailing: TextButton(
-                onPressed: () => context.push('/reports'),
-                child: const Text('All reports'))),
-        _CampaignCard(broadcasts.first),
-      ],
-      const SectionLabel('Shortcuts'),
-      QuickActions([
-        QuickAction('New broadcast',
-            icon: Icons.campaign_outlined,
-            onTap: () => context.push('/broadcasts/new')),
-        QuickAction('Deals',
-            icon: Icons.view_kanban_outlined,
-            onTap: () => context.push('/deals')),
-        if (admin)
-          QuickAction('Approvals',
-              icon: Icons.verified_user_outlined,
-              onTap: () => context.push('/approvals')),
-        if (admin)
-          QuickAction('Invite teammate',
-              icon: Icons.person_add_alt_1,
-              onTap: () => context.push('/team')),
-        QuickAction('Quick replies',
-            icon: Icons.bolt_outlined,
-            onTap: () => context.push('/quick-replies')),
-        if (!admin)
-          QuickAction('Expert support',
-              icon: Icons.support_agent,
-              onTap: () => context.push('/support')),
+    ]);
+  }
+}
+
+/// Campaign totals across every campaign, plus reachable audience.
+class _CampaignKpis extends ConsumerWidget {
+  const _CampaignKpis();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(broadcastsProvider).value ?? const <Broadcast>[];
+    final aud = ref.watch(audienceStatsProvider).value;
+    final pending = ref.watch(pendingApprovalsProvider).value?.length;
+    final live = list
+        .where((b) => const {'scheduled', 'queued', 'sending'}.contains(b.status))
+        .length;
+    final sent = list.fold<int>(0, (a, b) => a + b.sent);
+    final delivered = list.fold<int>(0, (a, b) => a + b.delivered);
+    final read = list.fold<int>(0, (a, b) => a + b.read);
+    String pct(int part, int of) => of == 0 ? '—' : '${(part * 100 / of).round()}%';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SectionLabel('Campaigns'),
+      KpiGrid([
+        Kpi(fmtInt(live), 'Scheduled or sending',
+            icon: Icons.schedule, onTap: () => context.push('/approvals')),
+        Kpi(pending == null ? null : fmtInt(pending), 'Waiting for approval',
+            icon: Icons.verified_user_outlined,
+            onTap: () => context.push('/approvals')),
+        Kpi(pct(delivered, sent), 'Delivered (of sent)',
+            icon: Icons.done_all, onTap: () => context.go('/c/reports')),
+        Kpi(pct(read, sent), 'Read (where reported)',
+            icon: Icons.visibility_outlined,
+            onTap: () => context.go('/c/reports')),
+        Kpi(aud == null ? null : fmtInt(aud.reachable), 'Reachable contacts',
+            icon: Icons.groups_2_outlined,
+            onTap: () => context.go('/c/audience')),
+        Kpi(aud == null ? null : fmtInt(aud.optedOut), 'Opted out',
+            icon: Icons.block, onTap: () => context.go('/c/audience')),
       ]),
     ]);
   }

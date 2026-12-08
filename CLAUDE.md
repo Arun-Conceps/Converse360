@@ -1002,6 +1002,15 @@ API-only, account-scoped by hand (Prisma bypasses RLS).
   Owners cannot be suspended, nobody suspends themselves, only the owner
   suspends an admin (`canSuspend`). Team changes are logged to
   `account_audit_events`.
+- **Role views and campaign capabilities (114).** The handoff's three roles
+  (Management / Agent / Campaign) are VIEWS of the existing membership roles,
+  not new roles. `account_members.capabilities` adds `campaign_manager` /
+  `campaign_approver` to an AGENT; `account/capabilities.util.ts` is the one
+  rule (`canCreateCampaigns`: owner/admin or campaign_manager, never a viewer).
+  ⚠️ This means an agent WITHOUT the grant can no longer create broadcasts —
+  on the web too. `GET /account/my-access` tells the phone which views and
+  actions to offer; the mobile router's `guardFor` and tabs mirror it, but
+  the broadcast routes enforce it (`missing_capability`).
 
 ## Queues (`apps/api/src/queue`, BullMQ + Redis)
 

@@ -416,6 +416,35 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     }
   }
 
+  /// PUT /account/members/:id/capabilities — the whole set, server-cleaned.
+  Future<void> _setCapability(String cap, bool on) async {
+    final m = widget.member;
+    final next = {...m.capabilities};
+    on ? next.add(cap) : next.remove(cap);
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiProvider).request(
+          'PUT', '/account/members/${m.userId}/capabilities',
+          body: {'capabilities': next.toList()});
+      ref.invalidate(teamProvider);
+      if (mounted) {
+        Navigator.of(context).pop();
+        toast(context, on
+            ? '${m.name} can now ${_capabilityVerb[cap]}'
+            : '${m.name} can no longer ${_capabilityVerb[cap]}');
+      }
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  static const _capabilityVerb = {
+    'campaign_manager': 'create campaigns',
+    'campaign_approver': 'approve campaigns',
+  };
+
   Future<void> _reactivate() async {
     setState(() => _busy = true);
     try {
@@ -475,6 +504,30 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
               onSelected: _busy || m.role == r ? null : (_) => _setRole(r),
             ),
         ]),
+        // Handoff permission matrix: an Agent gets campaign access only
+        // when an Owner/Admin grants it. Owners/admins already have it and a
+        // viewer may never send, so the toggles exist for agents only.
+        if (m.role == 'agent') ...[
+          const SizedBox(height: 14),
+          const Text('Campaign permissions',
+              style: TextStyle(fontWeight: FontWeight.w700)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Campaign Manager'),
+            subtitle: const Text('Create and schedule campaigns'),
+            value: m.capabilities.contains('campaign_manager'),
+            onChanged:
+                _busy ? null : (v) => _setCapability('campaign_manager', v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Campaign approver'),
+            subtitle: const Text('Approve or reject campaigns before they send'),
+            value: m.capabilities.contains('campaign_approver'),
+            onChanged:
+                _busy ? null : (v) => _setCapability('campaign_approver', v),
+          ),
+        ],
         const SizedBox(height: 14),
         if (m.suspended)
           AppButton('Reactivate', loading: _busy, onPressed: _reactivate)

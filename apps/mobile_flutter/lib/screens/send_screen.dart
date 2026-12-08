@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../core/api.dart';
 import '../core/models_more.dart';
+import '../state/access.dart';
 import '../state/auth.dart';
 import '../core/theme.dart';
 import '../state/data_more.dart';
@@ -35,12 +36,16 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Send'), titleSpacing: 16),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/broadcasts/new'),
-        icon: const Icon(Icons.campaign_outlined),
-        label: const Text('New broadcast'),
-      ),
+      appBar: AppBar(title: const Text('Campaigns'), titleSpacing: 16),
+      // Only Campaign Managers (or owners/admins) create campaigns; an
+      // approver without that grant reviews here but cannot start one.
+      floatingActionButton: currentAccess(ref).createCampaigns
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/broadcasts/new'),
+              icon: const Icon(Icons.campaign_outlined),
+              label: const Text('New campaign'),
+            )
+          : null,
       body: MaxWidth(
         child: Column(
           children: [

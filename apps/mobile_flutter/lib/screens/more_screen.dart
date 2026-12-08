@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/config.dart';
 import '../core/inbox_logic.dart';
 import '../core/theme.dart';
+import '../state/access.dart';
 import '../state/app_lock.dart';
 import '../state/auth.dart';
 import '../state/data_c2.dart';
@@ -24,6 +25,13 @@ class MoreScreen extends ConsumerWidget {
     final a = ref.watch(authProvider);
     final w = a.workspace;
     final lockOn = ref.watch(appLockProvider).enabled;
+    // What each role sees follows the handoff's permission matrix: Business
+    // for owners/admins, Campaigns for whoever may create or approve them,
+    // Messaging for whoever answers chats (everyone but a viewer).
+    final access = currentAccess(ref);
+    final view = ref.watch(roleViewProvider);
+    final showCampaigns = access.createCampaigns || access.approveCampaigns;
+    final showMessaging = access.reply && view != RoleView.campaign;
 
     Future<void> toggleLock(bool on) async {
       final ok = await ref.read(appLockProvider.notifier).setEnabled(on);
@@ -60,7 +68,7 @@ class MoreScreen extends ConsumerWidget {
               canSwitch: a.workspaces.length > 1,
               onTap: () => context.push('/select-workspace'),
             ),
-            if (w?.role == 'owner' || w?.role == 'admin') ...[
+            if (access.manageTeam) ...[
               const _SectionTitle('Business'),
               _Group(
                 children: [
@@ -108,7 +116,8 @@ class MoreScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const _SectionTitle('Campaigns'),
+            if (showCampaigns) const _SectionTitle('Campaigns'),
+            if (showCampaigns)
             _Group(
               children: [
                 _Row(
@@ -131,11 +140,12 @@ class MoreScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const _SectionTitle('Messaging'),
+            if (showMessaging) const _SectionTitle('Messaging'),
+            if (showMessaging)
             _Group(
               children: [
                 _AvailabilityRow(),
-                if (w?.role != 'owner' && w?.role != 'admin')
+                if (!access.manageTeam)
                   _Row(
                     icon: Icons.speed,
                     title: 'Service quality',
@@ -248,7 +258,7 @@ class MoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             const Center(
               child: Text(
-                'Converse360 · version 1.2.0',
+                'Converse360 · version 1.3.0',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),

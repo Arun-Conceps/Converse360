@@ -28,6 +28,7 @@ import 'screens/scan_qr_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/status_screens.dart';
 import 'screens/workspace_tools_screen.dart';
+import 'state/access.dart';
 import 'state/auth.dart';
 
 /// The auth state machine decides where the user may be; screens never
@@ -42,6 +43,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(authProvider, (_, _) => refresh.value++);
   ref.listen(splashHoldProvider, (_, _) => refresh.value++);
+  ref.listen(accessProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
@@ -70,11 +72,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                 : '/lapsed';
           }
           const authOnly = {'/splash', '/sign-in', '/error', '/lapsed'};
-          return authOnly.contains(loc) ? '/inbox' : null;
+          if (authOnly.contains(loc)) return '/home';
+          // The handoff's permission matrix, for screens. The API enforces
+          // the same rules; this only keeps people off pages that would
+          // answer 403.
+          final access = ref.read(accessProvider).value ??
+              Access.fromRole(a.workspace?.role);
+          return guardFor(loc, access) ? null : '/home';
       }
     },
     routes: [
-      GoRoute(path: '/', redirect: (_, _) => '/inbox'),
+      GoRoute(path: '/', redirect: (_, _) => '/home'),
       GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/error', builder: (_, _) => const ErrorScreen()),
@@ -123,39 +131,64 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/chat/:id',
         builder: (_, s) => ChatScreen(conversationId: s.pathParameters['id']!),
       ),
+      // Branch order is `Branch` in screens/shell.dart; each role view shows
+      // five of them (C2.0 handoff section 3).
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => AppShell(shell: shell),
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: '/home', builder: (_, _) => const HomeScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: '/inbox', builder: (_, _) => const InboxScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/contacts',
-                builder: (_, _) => const ContactsScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: '/send', builder: (_, _) => const SendScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: '/more', builder: (_, _) => const MoreScreen()),
-            ],
-          ),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/home', builder: (_, _) => const HomeScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/inbox', builder: (_, _) => const InboxScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/contacts', builder: (_, _) => const ContactsScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/a/tasks', builder: (_, _) => const TasksScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/m/team', builder: (_, _) => const TeamScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/m/analytics', builder: (_, _) => const AnalyticsScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/m/billing', builder: (_, _) => const PlanScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/send', builder: (_, _) => const SendScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/c/audience', builder: (_, _) => const AudienceScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/c/reports', builder: (_, _) => const ReportsScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/more', builder: (_, _) => const MoreScreen()),
+          ]),
         ],
       ),
     ],
   );
 });
+
+
+/// Pure: may this person open `loc`? (C2.0 handoff section 2.)
+bool guardFor(String loc, Access a) {
+  bool under(String p) => loc == p || loc.startsWith('$p/');
+  if (under('/team') || under('/m/team') || under('/plan') ||
+      under('/m/billing') || under('/credits') || under('/health') ||
+      under('/billing')) {
+    return a.manageTeam;
+  }
+  if (under('/broadcasts/new')) return a.createCampaigns;
+  if (under('/approvals')) return a.createCampaigns || a.approveCampaigns;
+  if (under('/reports') || under('/c/reports') || under('/audience') ||
+      under('/c/audience') || under('/send')) {
+    return a.createCampaigns || a.approveCampaigns;
+  }
+  return true;
+}
