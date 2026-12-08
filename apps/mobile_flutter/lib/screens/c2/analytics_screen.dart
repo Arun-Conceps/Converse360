@@ -7,6 +7,7 @@ import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
 import 'service_quality.dart';
+import '../../ui/notification_bell.dart';
 
 const _channelNames = {
   'whatsapp': 'WhatsApp',
@@ -31,7 +32,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final names = {for (final m in team) m.userId: m.name};
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Analytics')),
+      appBar: AppBar(title: const Text('Analytics'),
+        actions: bellActions,
+      ),
       body: TabPage(
         onRefresh: () {
           final d = periodDays(period.label);

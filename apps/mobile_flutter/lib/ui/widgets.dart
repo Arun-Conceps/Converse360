@@ -148,7 +148,6 @@ class SearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   @override
   Widget build(BuildContext context) => Container(
-        color: C.surface,
         padding: const EdgeInsets.all(10),
         child: TextField(
           onChanged: onChanged,

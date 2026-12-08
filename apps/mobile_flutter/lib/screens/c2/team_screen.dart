@@ -10,6 +10,7 @@ import '../../state/data_c2.dart';
 import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
+import '../../ui/notification_bell.dart';
 
 bool _canManage(String? role) => role == 'owner' || role == 'admin';
 
@@ -39,7 +40,9 @@ class TeamScreen extends ConsumerWidget {
     final limit = plan?.seatLimit;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Team & access')),
+      appBar: AppBar(title: const Text('Team & access'),
+        actions: bellActions,
+      ),
       body: TabPage(onRefresh: refresh, children: [
         SoftCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

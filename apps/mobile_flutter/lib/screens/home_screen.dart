@@ -7,10 +7,11 @@ import '../core/theme.dart';
 import '../state/access.dart';
 import '../state/auth.dart';
 import '../state/data.dart';
-import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import 'home_insights.dart';
+import '../ui/notification_bell.dart';
 import 'role_header.dart';
+import 'sign_in_success.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
@@ -24,12 +25,10 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    maybeShowSignInSuccess(context, ref);
     final auth = ref.watch(authProvider);
     final convs = ref.watch(conversationsProvider).value ?? const [];
     final unread = convs.fold<int>(0, (a, c) => a + c.unreadCount);
-    final alerts =
-        ref.watch(notificationsProvider).value?.where((n) => n.unread).length ??
-        0;
     final attention = convs.where((c) => c.unreadCount > 0).take(5).toList();
     final open = convs.where((c) => !c.isClosed).length;
     final mine = convs.where((c) => c.assignedAgentId == auth.userId).length;
@@ -41,10 +40,13 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
-        title: const RoleHeader(),
+        toolbarHeight: 74,
+        title: RoleHeader(greeting: _greeting()),
         actions: [
-          _Bell(count: alerts, onTap: () => context.push('/notifications')),
-          const SizedBox(width: 12),
+          const LogoPill(),
+          const SizedBox(width: 8),
+          const NotificationBell(),
+          const SizedBox(width: 16),
         ],
       ),
       body: MaxWidth(
@@ -70,75 +72,84 @@ class HomeScreen extends ConsumerWidget {
                     16 + MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
-                    _Hero(
-                      greeting: _greeting(),
-                      unread: unread,
-                      onOpen: () => context.go('/inbox'),
-                    ),
-                    if (agentView) ...[
-                    const SectionLabel('Overview'),
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 10,
-                        children: [
-                          _Stat(
-                            icon: Icons.mark_chat_unread_outlined,
-                            value: unread,
-                            label: 'Unread',
-                            onTap: () => context.go('/inbox'),
-                          ),
-                          _Stat(
-                            icon: Icons.forum_outlined,
-                            value: open,
-                            label: 'Open chats',
-                            onTap: () => context.go('/inbox'),
-                          ),
-                          _Stat(
-                            icon: Icons.assignment_ind_outlined,
-                            value: mine,
-                            label: 'Assigned\nto me',
-                            onTap: () => context.go('/inbox'),
-                          ),
-                        ],
+                    // The Campaign role has no inbox, so no inbox card.
+                    if (agentView)
+                      _Hero(
+                        unread: unread,
+                        open: open,
+                        mine: mine,
+                        showInbox: agentView,
+                        onOpen: () => context.go('/inbox'),
                       ),
-                    ),
-                    const HomeFollowUps(),
-                    SectionLabel(
-                      'Needs attention',
-                      trailing: attention.isEmpty
-                          ? null
-                          : Text(
-                              '${attention.length} chats',
-                              style: const TextStyle(
-                                color: C.accent,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
+                    if (agentView) ...[
+                      const SectionLabel('Overview'),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 10,
+                          children: [
+                            _Stat(
+                              icon: Icons.mark_chat_unread_outlined,
+                              value: unread,
+                              label: 'Unread',
+                              onTap: () => context.go('/inbox'),
+                            ),
+                            _Stat(
+                              icon: Icons.forum_outlined,
+                              value: open,
+                              label: 'Open chats',
+                              onTap: () => context.go('/inbox'),
+                            ),
+                            _Stat(
+                              icon: Icons.assignment_ind_outlined,
+                              value: mine,
+                              label: 'Assigned\nto me',
+                              onTap: () => context.go('/inbox'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const HomeFollowUps(),
+                      SectionLabel(
+                        'Needs attention',
+                        trailing: attention.isEmpty
+                            ? null
+                            : Text(
+                                '${attention.length} chats',
+                                style: const TextStyle(
+                                  color: C.accent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
+                      attention.isEmpty
+                          ? const _CaughtUp()
+                          : Container(
+                              decoration: cardDecoration(radius: 18),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                children: [
+                                  for (
+                                    var i = 0;
+                                    i < attention.length;
+                                    i++
+                                  ) ...[
+                                    if (i > 0)
+                                      const Divider(height: 1, indent: 72),
+                                    _ChatRow(
+                                      name: contactName(attention[i].contact),
+                                      preview:
+                                          attention[i].lastMessageText ?? '',
+                                      count: attention[i].unreadCount,
+                                      onTap: () => context.push(
+                                        '/chat/${attention[i].id}',
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
-                    ),
-                    attention.isEmpty
-                        ? const _CaughtUp()
-                        : Container(
-                            decoration: cardDecoration(radius: 18),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                for (var i = 0; i < attention.length; i++) ...[
-                                  if (i > 0)
-                                    const Divider(height: 1, indent: 72),
-                                  _ChatRow(
-                                    name: contactName(attention[i].contact),
-                                    preview: attention[i].lastMessageText ?? '',
-                                    count: attention[i].unreadCount,
-                                    onTap: () => context.push(
-                                      '/chat/${attention[i].id}',
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
                     ],
                     HomeInsights(view: view),
                   ],
@@ -153,157 +164,167 @@ class HomeScreen extends ConsumerWidget {
 }
 
 /// Bell in a soft green circle; the green count badge sits on its top-right.
-class _Bell extends StatelessWidget {
-  const _Bell({required this.count, required this.onTap});
-  final int count;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: count > 0 ? 'Notifications, $count unread' : 'Notifications',
-    child: InkWell(
-      onTap: onTap,
-      customBorder: const CircleBorder(),
-      child: SizedBox(
-        width: kHit,
-        height: kHit,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              decoration: const BoxDecoration(
-                color: C.accentSoft,
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: Icon(
-                  count > 0
-                      ? Icons.notifications_active
-                      : Icons.notifications_none,
-                  color: C.accent,
-                  size: 23,
-                ),
-              ),
-            ),
-            if (count > 0)
-              Positioned(
-                top: -3,
-                right: -3,
-                child: Container(
-                  constraints: const BoxConstraints(
-                    minWidth: 20,
-                    minHeight: 20,
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: C.accent,
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                  child: Text(
-                    count > 99 ? '99+' : '$count',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
 
+/// The first card on Home: white on the shaded page (like the BGR app's
+/// "Today's sales" card) — live dot and date, one big figure, a pill, and a
+/// footer line with the next numbers that matter.
 class _Hero extends StatelessWidget {
   const _Hero({
-    required this.greeting,
     required this.unread,
+    required this.open,
+    required this.mine,
+    required this.showInbox,
     required this.onOpen,
   });
-  final String greeting;
   final int unread;
+  final int open;
+  final int mine;
+  final bool showInbox;
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-    decoration: BoxDecoration(
-      gradient: kBrandGradient,
-      borderRadius: BorderRadius.circular(20),
-      boxShadow: [
-        BoxShadow(
-          color: C.accent.withValues(alpha: 0.25),
-          blurRadius: 16,
-          offset: const Offset(0, 6),
-        ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
-      children: [
-        Text(
-          '$greeting 👋',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 13.5,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        Text(
-          unread == 0
-              ? 'You\'re all caught up'
-              : '$unread unread ${unread == 1 ? 'message' : 'messages'}',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-          ),
-        ),
-        Text(
-          unread == 0
-              ? 'No customer is waiting for a reply.'
-              : 'Customers are waiting for a reply.',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 12.5,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(99),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(99),
-            onTap: onOpen,
-            child: const Padding(
-              padding: EdgeInsets.fromLTRB(14, 9, 10, 9),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  Text(
-                    'Open inbox',
-                    style: TextStyle(
-                      color: C.accent,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                  Icon(Icons.arrow_forward, size: 16, color: C.accent),
-                ],
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final date = '${now.day} ${months[now.month - 1]}';
+    final caughtUp = unread == 0;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+      decoration: cardDecoration(radius: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: caughtUp
+                      ? const Color(0xFF22C55E)
+                      : const Color(0xFFF59E0B),
+                  shape: BoxShape.circle,
+                ),
               ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Inbox · $date',
+                  style: const TextStyle(color: C.muted, fontSize: 14),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: caughtUp
+                      ? const Color(0xFFE3EEFF)
+                      : const Color(0xFFFFF1DC),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '$unread unread',
+                  style: TextStyle(
+                    color: caughtUp
+                        ? const Color(0xFF1D4ED8)
+                        : const Color(0xFFB45309),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            caughtUp ? 'All caught up' : '$unread waiting',
+            style: const TextStyle(
+              color: C.fg,
+              fontSize: 30,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.5,
             ),
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 2),
+          Text(
+            caughtUp
+                ? 'No customer is waiting for a reply.'
+                : 'Customers are waiting for a reply.',
+            style: const TextStyle(color: C.muted, fontSize: 13.5),
+          ),
+          const SizedBox(height: 14),
+          const Divider(height: 1),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.forum_outlined, size: 18, color: C.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'Open '),
+                      TextSpan(
+                        text: '$open',
+                        style: const TextStyle(
+                          color: C.fg,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const TextSpan(text: '  ·  Mine '),
+                      TextSpan(
+                        text: '$mine',
+                        style: const TextStyle(
+                          color: C.fg,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(color: C.muted, fontSize: 13.5),
+                ),
+              ),
+              if (showInbox)
+                TextButton(
+                  onPressed: onOpen,
+                  style: TextButton.styleFrom(
+                    foregroundColor: C.accent,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 36),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        'Open inbox',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      Icon(Icons.arrow_forward, size: 16),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Stat extends StatelessWidget {

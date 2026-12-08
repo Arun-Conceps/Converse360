@@ -8,6 +8,7 @@ import '../core/inbox_logic.dart';
 import '../core/theme.dart';
 import '../state/data.dart';
 import '../ui/widgets.dart';
+import '../ui/notification_bell.dart';
 
 class ContactsScreen extends ConsumerStatefulWidget {
   const ContactsScreen({super.key});
@@ -46,6 +47,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 style: const TextStyle(
                     fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
         ]),
+        actions: bellActions,
       ),
       body: Column(children: [
         SearchField(hint: 'Search name, phone or company', onChanged: _onSearch),

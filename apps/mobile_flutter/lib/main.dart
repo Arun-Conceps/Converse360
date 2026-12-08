@@ -20,6 +20,9 @@ Future<void> main() async {
     systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarContrastEnforced: false,
     systemNavigationBarIconBrightness: Brightness.dark,
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
   ));
   if (!Config.isSet) {
     runApp(const _MissingConfig());
@@ -41,7 +44,14 @@ class ConverseApp extends ConsumerWidget {
     theme: buildTheme(),
     routerConfig: ref.watch(routerProvider),
     debugShowCheckedModeBanner: false,
-    builder: (_, child) => LockGate(child: child ?? const SizedBox.shrink()),
+    // The shaded backdrop is painted ONCE, behind every route: scaffolds are
+    // transparent. Doing it in the page-transition theme alone is not enough —
+    // go_router may build pages that never consult that theme, and then every
+    // screen showed the black window behind it.
+    builder: (_, child) => DecoratedBox(
+      decoration: const BoxDecoration(gradient: kPageGradient),
+      child: LockGate(child: child ?? const SizedBox.shrink()),
+    ),
   );
 }
 

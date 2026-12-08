@@ -13,6 +13,7 @@ import '../../state/data_more.dart';
 import '../../state/data_tools.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
+import '../../ui/notification_bell.dart';
 
 // Campaign Manager workspace (handoff section 6). A campaign here IS a
 // broadcast: the same rows, the same send pipeline as the web dashboard.
@@ -100,7 +101,9 @@ class AudienceScreen extends ConsumerWidget {
     final segments = ref.watch(segmentsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Audience')),
+      appBar: AppBar(title: const Text('Audience'),
+        actions: bellActions,
+      ),
       body: TabPage(
         onRefresh: () async {
           ref.invalidate(audienceStatsProvider);
@@ -163,7 +166,9 @@ class ReportsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(broadcastsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Campaign reports')),
+      appBar: AppBar(title: const Text('Campaign reports'),
+        actions: bellActions,
+      ),
       body: TabPage(
         onRefresh: () => ref.refresh(broadcastsProvider.future),
         children: [

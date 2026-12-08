@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Tokens lifted from mobile-app-prototype.html (light mode only for v1).
 class C {
@@ -98,6 +99,15 @@ ThemeData buildTheme() {
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
+      // Explicit: on a transparent bar Flutter guesses "dark background" and
+      // turns the clock, battery and signal icons WHITE on our light shade.
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark, // Android: black icons
+        statusBarBrightness: Brightness.light, // iOS: black icons
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
       foregroundColor: C.fg,
       elevation: 0,
       scrolledUnderElevation: 0,

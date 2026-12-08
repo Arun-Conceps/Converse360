@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../state/auth.dart';
 import '../ui/brand.dart';
 import '../ui/widgets.dart';
+import 'sign_in_success.dart';
 
 const _brandGreen = Color(0xFF00AC55);
 
@@ -63,9 +64,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
       _busy = true;
       _error = null;
     });
+    // Raised BEFORE the call: on success the router replaces this screen
+    // with Home, which shows the "Successful!" sheet and clears the flag.
+    final welcome = ref.read(justSignedInProvider.notifier)..set(true);
     final msg = await ref
         .read(authProvider.notifier)
         .signIn(_email.text, _password.text);
+    if (msg != null) welcome.set(false);
     // On success the auth state machine redirects; nothing to navigate here.
     if (!mounted) return;
     setState(() {
