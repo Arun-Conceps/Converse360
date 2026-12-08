@@ -7,6 +7,7 @@ import '../../core/api.dart';
 import '../../core/theme.dart';
 import '../../state/auth.dart';
 import '../../state/data_c2.dart';
+import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
 
@@ -152,13 +153,23 @@ class MemberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuRow(
         icon: Icons.person,
-        leading: AppAvatar(member.name, size: 42),
+        leading: Stack(clipBehavior: Clip.none, children: [
+          AppAvatar(member.name, size: 42),
+          Positioned(
+              right: -1,
+              bottom: -1,
+              child: AvailabilityDot(
+                  member.suspended ? 'offline' : member.availability,
+                  size: 13)),
+        ]),
         title: member.name,
         subtitle:
-            '${roleLabel(member.role)} · ${load?.open ?? 0} open · ${load?.total ?? 0} handled',
+            '${roleLabel(member.role)} · ${member.suspended ? 'Suspended' : availabilityLabels[member.availability] ?? member.availability} · ${load?.open ?? 0} open · ${load?.total ?? 0} handled',
         onTap: onTap,
-        trailing: Pill(roleLabel(member.role),
-            tone: member.role == 'owner' || member.role == 'admin'
+        trailing: Pill(member.suspended ? 'Suspended' : roleLabel(member.role),
+            tone: member.suspended
+                ? PillTone.plain
+                : member.role == 'owner' || member.role == 'admin'
                 ? PillTone.ok
                 : PillTone.plain),
       );
@@ -340,6 +351,88 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     }
   }
 
+  /// Suspend: access to this workspace stops at once, nothing is deleted.
+  /// Their open chats go to the teammate picked here, or are unassigned.
+  Future<void> _suspend() async {
+    final team = (ref.read(teamProvider).value ?? const <Member>[])
+        .where((t) =>
+            t.userId != widget.member.userId &&
+            !t.suspended &&
+            t.role != 'viewer')
+        .toList();
+    String? transferTo;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text('Suspend ${widget.member.name}?'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text(
+                'They lose access to this workspace straight away. Nothing is '
+                'deleted, and you can reactivate them with the same role.'),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: transferTo,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Their open chats go to'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Nobody (unassigned)')),
+                for (final t in team)
+                  DropdownMenuItem(value: t.userId, child: Text(t.name)),
+              ],
+              onChanged: (v) => setLocal(() => transferTo = v),
+            ),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: C.bad),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Suspend')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      final r = await ref.read(apiProvider).request(
+          'POST', '/account/members/${widget.member.userId}/suspend',
+          body: {'transfer_to': ?transferTo});
+      ref.invalidate(teamProvider);
+      ref.invalidate(assignmentLoadProvider);
+      final moved = r is Map ? r['conversations_moved'] : null;
+      if (mounted) {
+        Navigator.of(context).pop();
+        toast(context,
+            '${widget.member.name} is suspended${moved is int && moved > 0 ? ' · $moved chat(s) moved' : ''}');
+      }
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reactivate() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiProvider).request(
+          'POST', '/account/members/${widget.member.userId}/reactivate');
+      ref.invalidate(teamProvider);
+      if (mounted) {
+        Navigator.of(context).pop();
+        toast(context, '${widget.member.name} is active again');
+      }
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final m = widget.member;
@@ -362,6 +455,9 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
       ]),
       const Divider(height: 26),
       KeyValueRow('Role', roleLabel(m.role)),
+      KeyValueRow('Status', m.suspended
+          ? 'Suspended since ${fmtDate(m.suspendedAt)}'
+          : availabilityLabels[m.availability] ?? m.availability),
       KeyValueRow('Open conversations', '${load?.open ?? 0}'),
       KeyValueRow('Conversations handled', '${load?.total ?? 0}'),
       KeyValueRow('Joined', fmtDate(m.joinedAt)),
@@ -380,6 +476,12 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
             ),
         ]),
         const SizedBox(height: 14),
+        if (m.suspended)
+          AppButton('Reactivate', loading: _busy, onPressed: _reactivate)
+        else if (m.role != 'admin' || a.workspace?.role == 'owner')
+          AppButton('Suspend access',
+              danger: true, loading: _busy, onPressed: _suspend),
+        const SizedBox(height: 8),
         AppButton('Remove from workspace',
             danger: true, loading: _busy, onPressed: _remove),
         const SizedBox(height: 10),

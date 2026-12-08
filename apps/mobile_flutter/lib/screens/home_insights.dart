@@ -8,6 +8,7 @@ import '../state/auth.dart';
 import '../state/data.dart';
 import '../state/data_c2.dart';
 import '../state/data_more.dart';
+import '../state/data_ops.dart';
 import '../ui/c2.dart';
 import '../ui/widgets.dart';
 import 'c2/tasks_screen.dart';
@@ -22,6 +23,9 @@ void refreshHomeInsights(WidgetRef ref) {
   ref.invalidate(teamProvider);
   ref.invalidate(creditsProvider);
   ref.invalidate(whatsappHealthProvider);
+  ref.invalidate(responseTimesProvider(7));
+  ref.invalidate(csatProvider(30));
+  ref.invalidate(pendingApprovalsProvider);
 }
 
 /// Follow-ups: what needs THIS person's reply, and how urgently.
@@ -121,6 +125,8 @@ class HomeInsights extends ConsumerWidget {
           ]),
         ),
       ),
+      const _ServiceCard(),
+      if (admin) const _ApprovalsBanner(),
       if (admin) ...[
         const SectionLabel('Business'),
         const _BusinessGrid(),
@@ -140,6 +146,10 @@ class HomeInsights extends ConsumerWidget {
         QuickAction('Deals',
             icon: Icons.view_kanban_outlined,
             onTap: () => context.push('/deals')),
+        if (admin)
+          QuickAction('Approvals',
+              icon: Icons.verified_user_outlined,
+              onTap: () => context.push('/approvals')),
         if (admin)
           QuickAction('Invite teammate',
               icon: Icons.person_add_alt_1,
@@ -254,6 +264,59 @@ class _CampaignCard extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+
+/// Response time and CSAT at a glance (handoff M01: "response SLA").
+class _ServiceCard extends ConsumerWidget {
+  const _ServiceCard();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rt = ref.watch(responseTimesProvider(7));
+    final cs = ref.watch(csatProvider(30)).value;
+    final r = rt.value;
+    if (rt.hasError) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => context.push('/analytics'),
+          child: SoftCard(
+            child: Row(children: [
+              _Figure(r == null ? '…' : fmtMinutes(r.medianMinutes), 'Median reply'),
+              _Figure(
+                  r?.withinTargetPct == null ? '—' : '${r!.withinTargetPct}%',
+                  'Within ${r?.targetMinutes ?? 15} min'),
+              _Figure(cs?.csatPct == null ? '—' : '${cs!.csatPct}%', 'CSAT'),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown only when a campaign is waiting for this admin's decision.
+class _ApprovalsBanner extends ConsumerWidget {
+  const _ApprovalsBanner();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final n = ref.watch(pendingApprovalsProvider).value?.length ?? 0;
+    if (n == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: MenuGroup([
+        MenuRow(
+          icon: Icons.verified_user_outlined,
+          title: '$n campaign${n == 1 ? '' : 's'} waiting for approval',
+          subtitle: 'Review before it goes out',
+          onTap: () => context.push('/approvals'),
+        ),
+      ]),
     );
   }
 }

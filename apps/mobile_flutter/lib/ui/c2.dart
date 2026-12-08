@@ -391,3 +391,26 @@ class AsyncSection<T> extends StatelessWidget {
 void toast(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating, content: Text(text)));
+
+
+/// Presence dot: online green, away amber, busy red, offline grey.
+class AvailabilityDot extends StatelessWidget {
+  const AvailabilityDot(this.value, {super.key, this.size = 10});
+  final String value;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: switch (value) {
+            'online' => C.accent,
+            'away' => C.warn,
+            'busy' => C.bad,
+            _ => C.muted,
+          },
+          border: Border.all(color: Colors.white, width: 1.5),
+        ),
+      );
+}

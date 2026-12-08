@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../state/data_c2.dart';
+import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
+import 'service_quality.dart';
 
 const _channelNames = {
   'whatsapp': 'WhatsApp',
@@ -31,7 +33,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Analytics')),
       body: TabPage(
-        onRefresh: () => ref.refresh(analyticsProvider(period).future),
+        onRefresh: () {
+          final d = periodDays(period.label);
+          ref.invalidate(responseTimesProvider(d));
+          ref.invalidate(csatProvider(d < 30 ? 30 : d));
+          return ref.refresh(analyticsProvider(period).future);
+        },
         children: [
           Wrap(spacing: 8, children: [
             for (final p in Period.values)
@@ -98,11 +105,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                     fontWeight: FontWeight.w800, fontSize: 16)),
                           ),
                       ]),
+                ServiceQualitySection(periodDays(period.label)),
                 const SizedBox(height: 14),
                 const Callout(
-                    'Counted from conversations started in the selected period. '
-                    'First-reply SLA and CSAT are not recorded by the platform '
-                    'yet, so they are not shown rather than estimated.'),
+                    'Volume figures count conversations started in the selected '
+                    'period.'),
               ]);
             },
           ),

@@ -8,6 +8,9 @@ import '../core/inbox_logic.dart';
 import '../core/theme.dart';
 import '../state/app_lock.dart';
 import '../state/auth.dart';
+import '../state/data_c2.dart';
+import '../state/data_ops.dart';
+import '../ui/c2.dart' show AvailabilityDot;
 import '../ui/widgets.dart';
 
 /// More: a workspace header, then the menu grouped by what each item is for.
@@ -122,8 +125,8 @@ class MoreScreen extends ConsumerWidget {
                 ),
                 _Row(
                   icon: Icons.fact_check_outlined,
-                  title: 'Send queue',
-                  subtitle: 'Scheduled and sending broadcasts',
+                  title: 'Approvals & send queue',
+                  subtitle: 'Approve campaigns, see what is scheduled',
                   onTap: () => context.push('/approvals'),
                 ),
               ],
@@ -131,6 +134,14 @@ class MoreScreen extends ConsumerWidget {
             const _SectionTitle('Messaging'),
             _Group(
               children: [
+                _AvailabilityRow(),
+                if (w?.role != 'owner' && w?.role != 'admin')
+                  _Row(
+                    icon: Icons.speed,
+                    title: 'Service quality',
+                    subtitle: 'Response times and CSAT',
+                    onTap: () => context.push('/analytics'),
+                  ),
                 _Row(
                   icon: Icons.task_alt,
                   title: 'My tasks',
@@ -237,7 +248,7 @@ class MoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             const Center(
               child: Text(
-                'Converse360 · version 1.1.0',
+                'Converse360 · version 1.2.0',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),
@@ -544,6 +555,56 @@ class _Row extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// The caller's presence in THIS workspace (online / away / busy / offline).
+class _AvailabilityRow extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final v = ref.watch(myAvailabilityProvider).value ?? 'online';
+    Future<void> pick() async {
+      final chosen = await showModalBottomSheet<String>(
+        context: context,
+        builder: (c) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Your status',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            for (final e in availabilityLabels.entries)
+              ListTile(
+                leading: AvailabilityDot(e.key, size: 14),
+                title: Text(e.value),
+                trailing: e.key == v ? const Icon(Icons.check, color: C.accent) : null,
+                onTap: () => Navigator.pop(c, e.key),
+              ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      );
+      if (chosen == null || chosen == v) return;
+      try {
+        await setMyAvailability(ref.read(apiProvider), chosen);
+        ref.invalidate(myAvailabilityProvider);
+        ref.invalidate(teamProvider);
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not update your status: $e')));
+        }
+      }
+    }
+
+    return _Row(
+      icon: Icons.circle_outlined,
+      title: 'Your status: ${availabilityLabels[v] ?? v}',
+      subtitle: 'Shown to your team in this workspace',
+      trailing: AvailabilityDot(v, size: 12),
+      onTap: pick,
     );
   }
 }

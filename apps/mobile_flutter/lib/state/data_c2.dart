@@ -12,7 +12,7 @@ import 'data.dart';
 //   the active workspace (RLS scopes to MEMBERSHIPS, not to one workspace).
 //
 // Nothing here invents a figure. A metric the backend does not record (first
-// reply SLA, CSAT) is absent rather than estimated.
+// reply SLA, CSAT) comes from the API's derived figures (state/data_ops.dart).
 
 // ---- team -------------------------------------------------------------------
 
@@ -23,12 +23,19 @@ class Member {
     required this.role,
     this.email,
     this.joinedAt,
+    this.availability = 'online',
+    this.suspendedAt,
   });
   final String userId;
   final String name;
   final String role; // owner | admin | agent | viewer
   final String? email; // null unless the caller is admin+
   final DateTime? joinedAt;
+  /// online | away | busy | offline (migration 112), per workspace.
+  final String availability;
+  /// Migration 113: a paused membership. Null = active.
+  final DateTime? suspendedAt;
+  bool get suspended => suspendedAt != null;
 
   factory Member.fromJson(Map<String, dynamic> j) {
     final name = (j['full_name'] as String?)?.trim() ?? '';
@@ -39,6 +46,8 @@ class Member {
       role: (j['role'] as String?) ?? 'agent',
       email: email,
       joinedAt: DateTime.tryParse('${j['joined_at']}'),
+      availability: (j['availability'] as String?) ?? 'online',
+      suspendedAt: DateTime.tryParse('${j['suspended_at']}'),
     );
   }
 }

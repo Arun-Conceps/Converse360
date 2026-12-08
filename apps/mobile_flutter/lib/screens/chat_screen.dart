@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/api.dart';
 import '../core/inbox_logic.dart';
 import '../core/media_send.dart';
 import '../core/mentions.dart';
@@ -14,6 +15,7 @@ import '../core/models_more.dart';
 import '../core/quick_replies.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
+import '../state/data_ops.dart';
 import '../state/data.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
@@ -215,6 +217,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// AI draft: fills the composer and nothing more. Sending stays a
+  /// separate, explicit tap (handoff A02: agent confirmation).
+  Future<void> _aiDraft() async {
+    _toast('Drafting…');
+    try {
+      final text = await aiDraft(ref.read(apiProvider), _id);
+      if (!mounted) return;
+      setState(() {
+        _mode = _Mode.reply;
+        _text.text = text;
+        _text.selection = TextSelection.collapsed(offset: text.length);
+      });
+      _toast('Draft ready — review it, then send');
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('Could not draft a reply');
+    }
+  }
+
+  /// CSAT: sends Great / Okay / Poor buttons; the tap is recorded by the
+  /// database (migration 112), so nothing here waits for it.
+  Future<void> _askRating() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ask for a rating?'),
+        content: const Text(
+            'The customer gets a message with three buttons: Great, Okay, Poor. '
+            'Their answer counts towards your CSAT.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.accent),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Send')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await requestCsat(ref.read(apiProvider), _id);
+      _toast('Rating request sent');
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('Could not send the rating request');
+    }
+  }
+
   Future<void> _pickAssignee() async {
     final members = await ref.read(membersProvider.future);
     if (!mounted) return;
@@ -320,6 +372,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     _pickAssignee();
                   case 'none':
                     _assign(null);
+                  case 'ai':
+                    _aiDraft();
+                  case 'csat':
+                    _askRating();
                 }
               },
               itemBuilder: (_) => [
@@ -327,6 +383,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 const PopupMenuItem(value: 'me', child: Text('Assign to me')),
                 const PopupMenuItem(value: 'pick', child: Text('Assign to…')),
                 const PopupMenuItem(value: 'none', child: Text('Unassign')),
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                    value: 'ai',
+                    enabled: windowOpen,
+                    child: const Text('AI draft a reply')),
+                PopupMenuItem(
+                    value: 'csat',
+                    enabled: windowOpen,
+                    child: const Text('Ask for a rating')),
               ],
             ),
         ],

@@ -194,7 +194,9 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _later
+            res is Map && res['status'] == 'pending_approval'
+                ? 'Sent for approval. An admin has to approve it before it goes out.'
+                : _later
                 ? 'Scheduled for ${_whenLabel(_when!)}.'
                 : n is int
                 ? 'Broadcast queued for $n contact${n == 1 ? '' : 's'}.'
