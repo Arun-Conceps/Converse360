@@ -40,6 +40,7 @@ There are two kinds of access:
 | `GET /api/v1/account/health` | `GET /whatsapp/config` plus the phone's own checks | API |
 | `POST /api/v1/support/tickets` | `POST /support/tickets`, `GET /support/tickets`, `POST /support/tickets/:n/comments` | API |
 | AI credits | `GET /ai/credits`, `GET /ai/credits/ledger` | API |
+| AI model catalogue (Converse 01–06) | `GET /ai/catalog` (names, taglines, availability for this plan; never the backing model) | API |
 | AI draft | `POST /ai/draft` (fills the composer only; the agent sends) | API |
 
 ## What the handoff's contract requirements map to

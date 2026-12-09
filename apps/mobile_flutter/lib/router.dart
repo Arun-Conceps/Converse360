@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'screens/billing_screen.dart';
 import 'screens/c2/payments_screen.dart';
+import 'screens/c2/ai_models_screen.dart';
 import 'screens/c2/analytics_screen.dart';
 import 'screens/c2/campaign_screens.dart';
 import 'screens/c2/credits_screen.dart';
@@ -111,6 +112,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const NotificationsScreen(),
       ),
       GoRoute(path: '/billing', builder: (_, _) => const BillingScreen()),
+      GoRoute(
+          path: '/ai/models', builder: (_, _) => const AiModelsScreen()),
       GoRoute(
           path: '/billing/payments',
           builder: (_, _) => const PaymentsScreen()),

@@ -186,6 +186,12 @@ class MoreScreen extends ConsumerWidget {
                   subtitle: 'Status, mode and channels',
                   onTap: () => context.push('/tools?tab=3'),
                 ),
+                _Row(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Converse AI models',
+                  subtitle: 'Converse 01 Listen to 06 Flow',
+                  onTap: () => context.push('/ai/models'),
+                ),
               ],
             ),
             const _SectionTitle('Help'),
