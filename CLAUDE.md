@@ -1011,6 +1011,26 @@ API-only, account-scoped by hand (Prisma bypasses RLS).
   on the web too. `GET /account/my-access` tells the phone which views and
   actions to offer; the mobile router's `guardFor` and tabs mirror it, but
   the broadcast routes enforce it (`missing_capability`).
+- **Campaign preflight, spend cap and pause (115).** The mobile wizard is
+  five steps and reads every number from `POST /whatsapp/broadcasts/preflight`,
+  which resolves the audience exactly as submit does (opt-outs, phoneless
+  contacts and **duplicate phone numbers** removed — `dedupeByPhone` now runs
+  on every send too). ⚠️ The cost is an **estimate**: Meta bills the
+  customer directly; we multiply eligible recipients by
+  `campaign_policies.message_rate_minor` (NULL = `DEFAULT_MESSAGE_RATE_MINOR`,
+  confirm against Meta's rate card). Refused when above the author's
+  `spend_cap_minor` or the workspace `max_spend_minor`, and a template we hold
+  a row for must be `APPROVED` — both re-checked at approval because either
+  can move while a campaign waits. `paused` is invisible to every sender by
+  construction (recipient jobs only send while `queued`/`sending`; recovery
+  and finalise select those two); resume sets `sending` and re-runs the
+  orchestrator on the still-`pending` recipients. Pause/resume are logged in
+  `broadcast_approvals`. Pure maths in `campaign-preflight.util.ts`, pinned.
+- **Conversation priority (116)** — `low | normal | high | urgent`, NOT NULL
+  default `normal`, written under the same UPDATE policy as status. The app
+  pins open urgent threads; it never reorders the rest.
+- **Endpoint map:** `docs/mobile-api-map.md` reconciles the handoff's proposed
+  `/api/v1` routes with what exists. There is no mobile BFF on purpose.
 
 ## Queues (`apps/api/src/queue`, BullMQ + Redis)
 

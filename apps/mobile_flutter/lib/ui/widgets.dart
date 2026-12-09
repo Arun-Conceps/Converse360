@@ -51,19 +51,26 @@ class ChannelLogo extends StatelessWidget {
   final Channel channel;
   final double size;
   @override
-  Widget build(BuildContext context) => switch (channel) {
-        Channel.whatsapp => Image.asset('assets/channels/whatsapp.png',
-            width: size, height: size),
-        Channel.instagram => Image.asset('assets/channels/instagram.png',
-            width: size, height: size),
-        Channel.web => Container(
-            width: size,
-            height: size,
-            decoration: const BoxDecoration(
-                color: Color(0xFF2563EB), shape: BoxShape.circle),
-            child: Icon(Icons.language, color: Colors.white, size: size * 0.66),
-          ),
-      };
+  Widget build(BuildContext context) => Semantics(
+        // Screen readers say where the contact came from, once.
+        label: channelName(channel),
+        image: true,
+        excludeSemantics: true,
+        child: switch (channel) {
+          Channel.whatsapp => Image.asset('assets/channels/whatsapp.png',
+              width: size, height: size),
+          Channel.instagram => Image.asset('assets/channels/instagram.png',
+              width: size, height: size),
+          Channel.web => Container(
+              width: size,
+              height: size,
+              decoration: const BoxDecoration(
+                  color: Color(0xFF2563EB), shape: BoxShape.circle),
+              child:
+                  Icon(Icons.language, color: Colors.white, size: size * 0.66),
+            ),
+        },
+      );
 }
 
 String channelName(Channel c) => switch (c) {

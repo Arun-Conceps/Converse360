@@ -675,6 +675,7 @@ class _Bubble extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     child: Image.network(m.mediaUrl!,
                         width: 220,
+                        semanticLabel: 'Image sent in the chat',
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Text('Image unavailable',
                             style: TextStyle(color: C.muted))),

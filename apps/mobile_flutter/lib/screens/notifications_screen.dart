@@ -51,7 +51,8 @@ class NotificationsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Notifications'),
         leading: IconButton(
-            icon: const Icon(Icons.chevron_left, size: 28),
+            tooltip: 'Back',
+          icon: const Icon(Icons.chevron_left, size: 28),
             onPressed: () => context.pop()),
       ),
       body: n.when(

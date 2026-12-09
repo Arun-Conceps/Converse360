@@ -61,7 +61,8 @@ class WorkspaceToolsScreen extends ConsumerWidget {
         appBar: AppBar(
           title: const Text('Workspace tools'),
           leading: IconButton(
-            icon: const Icon(Icons.chevron_left, size: 28),
+            tooltip: 'Back',
+          icon: const Icon(Icons.chevron_left, size: 28),
             onPressed: () => context.pop(),
           ),
           bottom: PreferredSize(

@@ -78,7 +78,8 @@ class _DealsScreenState extends ConsumerState<DealsScreen> {
       appBar: AppBar(
         title: const Text('Deals'),
         leading: IconButton(
-            icon: const Icon(Icons.chevron_left, size: 28),
+            tooltip: 'Back',
+          icon: const Icon(Icons.chevron_left, size: 28),
             onPressed: () => context.pop()),
       ),
       body: board.when(
