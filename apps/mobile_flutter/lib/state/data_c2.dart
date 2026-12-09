@@ -353,6 +353,43 @@ extension PeriodInfo on Period {
         Period.month => DateTime(now.year, now.month, now.day)
             .subtract(const Duration(days: 29)),
       };
+
+  /// The preset as a whole-day range ending tonight. Day-granular so the
+  /// provider key stays equal across rebuilds within a day.
+  DateSpan span([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    return DateSpan(start(n), today.add(const Duration(days: 1)), label);
+  }
+}
+
+/// A local-time range, start inclusive and end EXCLUSIVE, whole days.
+/// M03's "Today / 7 days / 30 days / custom" are all one of these.
+class DateSpan {
+  DateSpan(DateTime start, DateTime end, this.label)
+      : start = DateTime(start.year, start.month, start.day),
+        end = DateTime(end.year, end.month, end.day);
+
+  /// From a date picker: both days included.
+  factory DateSpan.inclusive(DateTime first, DateTime last) {
+    final s = DateTime(first.year, first.month, first.day);
+    final e = DateTime(last.year, last.month, last.day)
+        .add(const Duration(days: 1));
+    String f(DateTime d) => '${d.day}/${d.month}';
+    final l = DateTime(last.year, last.month, last.day);
+    return DateSpan(s, e, s == l ? f(s) : '${f(s)} – ${f(l)}');
+  }
+
+  final DateTime start, end;
+  final String label;
+
+  int get days => end.difference(start).inHours ~/ 24;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DateSpan && other.start == start && other.end == end;
+  @override
+  int get hashCode => Object.hash(start, end);
 }
 
 class Bar {
@@ -363,7 +400,7 @@ class Bar {
 
 class Analytics {
   const Analytics({
-    required this.period,
+    required this.span,
     required this.conversations,
     required this.closed,
     required this.newContacts,
@@ -372,26 +409,88 @@ class Analytics {
     required this.byAgent,
     required this.trend,
   });
-  final Period period;
-  final int conversations; // started in the period
+  final DateSpan span;
+  final int conversations; // started in the range
   final int closed; // of those, now closed
   final int newContacts;
   final int openNow; // whole workspace, right now
   final Map<String, int> byChannel;
-  final Map<String, int> byAgent; // assigned_agent_id -> started in period
+  final Map<String, int> byAgent; // assigned_agent_id -> started in range
   final List<Bar> trend;
 }
 
 const _days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
+/// Trend buckets for any range: one day → 4-hour blocks, up to two weeks
+/// → one bar per day, longer → six equal blocks. Pure, pinned by tests.
+List<Bar> trendBuckets(DateSpan span, List<DateTime> created) {
+  final bars = <Bar>[];
+  final days = span.days;
+  if (days <= 1) {
+    for (var b = 0; b < 6; b++) {
+      bars.add(Bar(
+          '${b * 4}h',
+          created
+              .where((t) =>
+                  !t.isBefore(span.start) &&
+                  t.isBefore(span.end) &&
+                  t.hour ~/ 4 == b)
+              .length));
+    }
+  } else if (days <= 14) {
+    for (var d = 0; d < days; d++) {
+      final day = span.start.add(Duration(days: d));
+      final next = day.add(const Duration(days: 1));
+      bars.add(Bar(days <= 7 ? _days[day.weekday - 1] : '${day.day}',
+          created.where((t) => !t.isBefore(day) && t.isBefore(next)).length));
+    }
+  } else {
+    final step = (days / 6).ceil();
+    for (var b = 0; b < 6; b++) {
+      final s = span.start.add(Duration(days: b * step));
+      if (!s.isBefore(span.end)) break;
+      var e = s.add(Duration(days: step));
+      if (e.isAfter(span.end)) e = span.end;
+      bars.add(Bar('${s.day}/${s.month}',
+          created.where((t) => !t.isBefore(s) && t.isBefore(e)).length));
+    }
+  }
+  return bars;
+}
+
+/// The figures as CSV, for M03's export. Every row says what it counts.
+String analyticsCsv(Analytics a, Map<String, String> agentNames) {
+  String q(String v) => '"${v.replaceAll('"', '""')}"';
+  String d(DateTime t) =>
+      '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+  final last = a.span.end.subtract(const Duration(days: 1));
+  final out = StringBuffer()
+    ..writeln('section,metric,value')
+    ..writeln('range,from,${d(a.span.start)}')
+    ..writeln('range,to (inclusive),${d(last)}')
+    ..writeln('summary,conversations started,${a.conversations}')
+    ..writeln('summary,of those now closed,${a.closed}')
+    ..writeln('summary,new contacts,${a.newContacts}')
+    ..writeln('summary,open right now (whole workspace),${a.openNow}');
+  for (final e in a.byChannel.entries) {
+    out.writeln('channel,${q(e.key)},${e.value}');
+  }
+  for (final e in a.byAgent.entries) {
+    out.writeln(
+        'agent,${q(agentNames[e.key] ?? 'Former teammate')},${e.value}');
+  }
+  for (final b in a.trend) {
+    out.writeln('trend,${q(b.label)},${b.value}');
+  }
+  return out.toString();
+}
+
 final analyticsProvider =
-    FutureProvider.autoDispose.family<Analytics, Period>((ref, period) async {
+    FutureProvider.autoDispose.family<Analytics, DateSpan>((ref, span) async {
   final accountId = ref.watch(accountIdProvider);
-  final now = DateTime.now();
-  final from = period.start(now);
   if (accountId == null) {
     return Analytics(
-        period: period,
+        span: span,
         conversations: 0,
         closed: 0,
         newContacts: 0,
@@ -400,19 +499,22 @@ final analyticsProvider =
         byAgent: const {},
         trend: const []);
   }
-  final iso = from.toUtc().toIso8601String();
+  final from = span.start.toUtc().toIso8601String();
+  final to = span.end.toUtc().toIso8601String();
   final results = await Future.wait<Object>([
     sb
         .from('conversations')
         .select('channel, status, assigned_agent_id, created_at')
         .eq('account_id', accountId)
-        .gte('created_at', iso)
+        .gte('created_at', from)
+        .lt('created_at', to)
         .limit(20000),
     sb
         .from('contacts')
         .count(CountOption.exact)
         .eq('account_id', accountId)
-        .gte('created_at', iso),
+        .gte('created_at', from)
+        .lt('created_at', to),
     sb
         .from('conversations')
         .count(CountOption.exact)
@@ -434,42 +536,15 @@ final analyticsProvider =
     if (t != null) created.add(t.toLocal());
   }
 
-  // Buckets: today by 4-hour block, a week by day, a month by 5-day block.
-  final trend = <Bar>[];
-  switch (period) {
-    case Period.today:
-      for (var b = 0; b < 6; b++) {
-        trend.add(Bar('${b * 4}h',
-            created.where((t) => t.hour ~/ 4 == b && !t.isBefore(from)).length));
-      }
-    case Period.week:
-      for (var d = 0; d < 7; d++) {
-        final day = from.add(Duration(days: d));
-        trend.add(Bar(
-            _days[day.weekday - 1],
-            created
-                .where((t) =>
-                    t.year == day.year && t.month == day.month && t.day == day.day)
-                .length));
-      }
-    case Period.month:
-      for (var b = 0; b < 6; b++) {
-        final s = from.add(Duration(days: b * 5));
-        final e = s.add(const Duration(days: 5));
-        trend.add(Bar('${s.day}/${s.month}',
-            created.where((t) => !t.isBefore(s) && t.isBefore(e)).length));
-      }
-  }
-
   return Analytics(
-    period: period,
+    span: span,
     conversations: rows.length,
     closed: closed,
     newContacts: results[1] as int,
     openNow: results[2] as int,
     byChannel: byChannel,
     byAgent: byAgent,
-    trend: trend,
+    trend: trendBuckets(span, created),
   );
 });
 

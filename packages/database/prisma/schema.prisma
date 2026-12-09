@@ -1466,6 +1466,8 @@ model conversations {
   user_id               String                          @db.Uuid
   contact_id            String                          @db.Uuid
   status                String                          @default("open")
+  /// Migration 116: low | normal | high | urgent.
+  priority              String                          @default("normal")
   assigned_agent_id     String?                         @db.Uuid
   last_message_text     String?
   last_message_at       DateTime?                       @db.Timestamptz(6)

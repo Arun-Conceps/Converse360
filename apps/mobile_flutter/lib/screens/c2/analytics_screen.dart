@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme.dart';
+import '../../state/auth.dart';
 import '../../state/data_c2.dart';
 import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
@@ -23,27 +27,77 @@ class AnalyticsScreen extends ConsumerStatefulWidget {
 }
 
 class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
-  Period period = Period.week;
+  Period? period = Period.week;
+  DateSpan span = Period.week.span();
+
+  /// Service-quality figures look back N days from now; a custom range in
+  /// the past is shown with its own "last N days" label rather than faked.
+  int get _days => span.days.clamp(1, 365);
+
+  Future<void> _pickCustom() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: now.subtract(const Duration(days: 365)),
+      lastDate: now,
+      initialDateRange: DateTimeRange(
+        start: span.start,
+        end: span.end.subtract(const Duration(days: 1)),
+      ),
+      helpText: 'Choose a date range',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      period = null;
+      span = DateSpan.inclusive(picked.start, picked.end);
+    });
+  }
+
+  Future<void> _export(Analytics a, Map<String, String> names) async {
+    final csv = analyticsCsv(a, names);
+    String d(DateTime t) =>
+        '${t.year}${t.month.toString().padLeft(2, '0')}${t.day.toString().padLeft(2, '0')}';
+    final file = XFile.fromData(
+      utf8.encode(csv),
+      mimeType: 'text/csv',
+      name: 'converse360-analytics-${d(a.span.start)}.csv',
+    );
+    await SharePlus.instance.share(ShareParams(
+      files: [file],
+      fileNameOverrides: ['converse360-analytics-${d(a.span.start)}.csv'],
+      subject: 'Converse360 analytics · ${a.span.label}',
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final stats = ref.watch(analyticsProvider(period));
+    final stats = ref.watch(analyticsProvider(span));
+    // M03: export only for workspace management.
+    final canExport = isAdminRole(ref.watch(authProvider).workspace?.role);
     final team = ref.watch(teamProvider).value ?? const [];
     final names = {for (final m in team) m.userId: m.name};
 
     return Scaffold(
       appBar: AppBar(title: const Text('Analytics'),
-        actions: bellActions,
+        actions: [
+          if (canExport && stats.hasValue)
+            IconButton(
+              tooltip: 'Export CSV',
+              icon: const Icon(Icons.ios_share),
+              onPressed: () => _export(stats.value!, names),
+            ),
+          ...bellActions,
+        ],
       ),
       body: TabPage(
         onRefresh: () {
-          final d = periodDays(period.label);
+          final d = _days;
           ref.invalidate(responseTimesProvider(d));
           ref.invalidate(csatProvider(d < 30 ? 30 : d));
-          return ref.refresh(analyticsProvider(period).future);
+          return ref.refresh(analyticsProvider(span).future);
         },
         children: [
-          Wrap(spacing: 8, children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in Period.values)
               ChoiceChip(
                 label: Text(p.label),
@@ -53,13 +107,28 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                 labelStyle: TextStyle(
                     color: p == period ? Colors.white : C.fg,
                     fontWeight: FontWeight.w600),
-                onSelected: (_) => setState(() => period = p),
+                onSelected: (_) => setState(() {
+                  period = p;
+                  span = p.span();
+                }),
               ),
+            ChoiceChip(
+              avatar: Icon(Icons.date_range,
+                  size: 16, color: period == null ? Colors.white : C.fg),
+              label: Text(period == null ? span.label : 'Custom'),
+              selected: period == null,
+              showCheckmark: false,
+              selectedColor: const Color(0xFF183528),
+              labelStyle: TextStyle(
+                  color: period == null ? Colors.white : C.fg,
+                  fontWeight: FontWeight.w600),
+              onSelected: (_) => _pickCustom(),
+            ),
           ]),
           const SizedBox(height: 12),
           AsyncSection(
             stats,
-            onRetry: () => ref.invalidate(analyticsProvider(period)),
+            onRetry: () => ref.invalidate(analyticsProvider(span)),
             data: (s) {
               final channelTotal =
                   s.byChannel.values.fold<int>(0, (a, b) => a + b);
@@ -73,7 +142,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   Kpi(fmtInt(s.openNow), 'Open right now'),
                 ]),
                 SectionLabel('Conversation trend',
-                    trailing: Text(period.label,
+                    trailing: Text(span.label,
                         style: TextStyle(color: C.muted, fontSize: 12))),
                 SoftCard(
                   child: Bars([for (final b in s.trend) b.value],
@@ -108,11 +177,17 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                     fontWeight: FontWeight.w800, fontSize: 16)),
                           ),
                       ]),
-                ServiceQualitySection(periodDays(period.label)),
+                if (period == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Callout(
+                        'Service quality below covers the last $_days days up to today, not the custom range.'),
+                  ),
+                ServiceQualitySection(_days),
                 const SizedBox(height: 14),
                 const Callout(
                     'Volume figures count conversations started in the selected '
-                    'period.'),
+                    'range. "Open right now" is the whole workspace today.'),
               ]);
             },
           ),

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/inbox_logic.dart';
+import '../state/drafts.dart';
 import '../core/media_send.dart';
 import '../core/mentions.dart';
 import '../core/models.dart';
@@ -70,8 +71,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   String get _id => widget.conversationId;
 
+  /// Unsent text survives leaving the chat, losing signal or the app
+  /// being killed (A02). It only ever refills the box; nothing is sent.
+  DraftSaver? _drafts;
+
+  @override
+  void initState() {
+    super.initState();
+    final accountId = ref.read(accountIdProvider);
+    if (accountId != null) {
+      _drafts = DraftSaver(accountId, _id);
+      loadDraft(accountId, _id).then((d) {
+        if (!mounted || d == null || _text.text.isNotEmpty) return;
+        _text.value = TextEditingValue(
+          text: d,
+          selection: TextSelection.collapsed(offset: d.length),
+        );
+        _toast('Restored your unsent draft');
+      });
+    }
+    _text.addListener(_onTextChanged);
+  }
+
+  void _onTextChanged() => _drafts?.changed(_text.text);
+
   @override
   void dispose() {
+    _text.removeListener(_onTextChanged);
+    _drafts?.flush();
     _text.dispose();
     super.dispose();
   }
@@ -201,6 +228,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _toast(status == 'closed' ? 'Marked resolved' : 'Reopened');
     } catch (e) {
       _toast('Could not change the status');
+    }
+  }
+
+  Future<void> _pickPriority(String current) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Priority',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          for (final p in priorities.reversed)
+            ListTile(
+              leading: Icon(
+                  p == current ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: C.accent),
+              title: Text(priorityLabel(p)),
+              subtitle: p == 'urgent'
+                  ? const Text("Pinned to the top of everyone's inbox")
+                  : null,
+              onTap: () => Navigator.pop(c, p),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (chosen == null || chosen == current) return;
+    final accountId = ref.read(accountIdProvider);
+    if (accountId == null) return;
+    try {
+      await setConversationPriority(accountId, _id, chosen);
+      ref.invalidate(conversationProvider(_id));
+      ref.invalidate(conversationsProvider);
+      _toast('Priority: ${priorityLabel(chosen)}');
+    } catch (e) {
+      _toast('Could not change the priority');
     }
   }
 
@@ -381,6 +446,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     _aiDraft();
                   case 'csat':
                     _askRating();
+                  case 'priority':
+                    _pickPriority(c.priority);
                 }
               },
               itemBuilder: (_) => [
@@ -388,6 +455,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 const PopupMenuItem(value: 'me', child: Text('Assign to me')),
                 const PopupMenuItem(value: 'pick', child: Text('Assign to…')),
                 const PopupMenuItem(value: 'none', child: Text('Unassign')),
+                PopupMenuItem(
+                    value: 'priority',
+                    child: Text('Priority: ${priorityLabel(c.priority)}')),
                 const PopupMenuDivider(),
                 PopupMenuItem(
                     value: 'ai',

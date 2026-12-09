@@ -20,6 +20,7 @@ const _filterLabel = {
   InboxFilter.unassigned: 'Unassigned',
   InboxFilter.all: 'All',
   InboxFilter.unread: 'Unread',
+  InboxFilter.priority: 'Priority',
 };
 
 class InboxScreen extends ConsumerStatefulWidget {
@@ -51,7 +52,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       body: Column(children: [
         SearchField(
             hint: 'Search chats', onChanged: (v) => setState(() => _q = v)),
-        Container(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
           child: Row(spacing: 6, children: [
             for (final f in InboxFilter.values)
@@ -76,14 +78,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             error: (e, _) => EmptyState('Could not load chats', hint: '$e'),
             data: (all) {
               final needle = _q.trim().toLowerCase();
-              final rows = all
+              final rows = pinUrgent(all
                   .where((c) =>
                       matchesFilter(c, _filter, auth.userId ?? '') &&
                       (needle.isEmpty ||
                           '${contactName(c.contact)} ${c.lastMessageText ?? ''}'
                               .toLowerCase()
                               .contains(needle)))
-                  .toList();
+                  .toList());
               return RefreshIndicator(
                 onRefresh: () async => ref.refresh(conversationsProvider.future),
                 child: rows.isEmpty
@@ -153,6 +155,9 @@ class _ConversationTile extends StatelessWidget {
               const SizedBox(height: 2),
               Wrap(spacing: 4, children: [
                 Pill(_channelLabel[c.channel]!),
+                if (isHighPriority(c.priority))
+                  Pill(priorityLabel(c.priority),
+                      tone: c.priority == 'urgent' ? PillTone.bad : PillTone.warn),
                 if (!isReplyWindowOpen(c)) const Pill('Window closed', tone: PillTone.warn),
                 if (c.isClosed) const Pill('Closed'),
               ]),

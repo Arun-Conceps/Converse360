@@ -67,9 +67,12 @@ class Conversation {
     this.lastMessageAt,
     this.lastInboundAt,
     this.contact,
+    this.priority = 'normal',
   });
   final String id;
   final String status; // open | pending | closed
+  /// Migration 116: low | normal | high | urgent.
+  final String priority;
   final Channel channel;
   final int unreadCount;
   final String? assignedAgentId;
@@ -89,6 +92,7 @@ class Conversation {
         lastMessageText: j['last_message_text'] as String?,
         lastMessageAt: _date(j['last_message_at']),
         lastInboundAt: _date(j['last_inbound_at']),
+        priority: (j['priority'] as String?) ?? 'normal',
         contact: j['contact'] is Map<String, dynamic>
             ? Contact.fromJson(j['contact'] as Map<String, dynamic>)
             : null,

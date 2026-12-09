@@ -41,14 +41,36 @@ String initials(String name) {
   return parts.length > 1 ? a + parts[1][0].toUpperCase() : a;
 }
 
-enum InboxFilter { mine, unassigned, all, unread }
+enum InboxFilter { mine, unassigned, all, unread, priority }
 
 bool matchesFilter(Conversation c, InboxFilter f, String userId) => switch (f) {
       InboxFilter.mine => c.assignedAgentId == userId,
       InboxFilter.unassigned => c.assignedAgentId == null,
       InboxFilter.unread => c.unreadCount > 0,
+      InboxFilter.priority => isHighPriority(c.priority),
       InboxFilter.all => true,
     };
+
+/// Migration 116's values, most urgent last so `index` is the rank.
+const priorities = ['low', 'normal', 'high', 'urgent'];
+
+String priorityLabel(String p) => switch (p) {
+      'low' => 'Low',
+      'high' => 'High',
+      'urgent' => 'Urgent',
+      _ => 'Normal',
+    };
+
+bool isHighPriority(String p) => p == 'high' || p == 'urgent';
+
+/// Urgent open threads first, everything else in the order it came
+/// (most recent message first). A stable sort, so "urgent" only pins —
+/// it never reshuffles the rest of the inbox.
+List<Conversation> pinUrgent(List<Conversation> rows) {
+  final urgent = [for (final c in rows) if (c.priority == 'urgent' && !c.isClosed) c];
+  if (urgent.isEmpty) return rows;
+  return [...urgent, for (final c in rows) if (!urgent.contains(c)) c];
+}
 
 String relativeTime(DateTime? t, {DateTime? now}) {
   if (t == null) return '';
