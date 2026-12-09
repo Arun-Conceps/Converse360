@@ -1029,6 +1029,21 @@ API-only, account-scoped by hand (Prisma bypasses RLS).
 - **Conversation priority (116)** — `low | normal | high | urgent`, NOT NULL
   default `normal`, written under the same UPDATE policy as status. The app
   pins open urgent threads; it never reorders the rest.
+- **Departments and inbox scope (117).** `departments` per workspace;
+  `account_members.department_id` + `inbox_scope` (`all` default |
+  `department` | `assigned`); `conversations.department_id` (NULL = the
+  shared queue every department sees). ⚠️ Enforced by RLS: the SELECT policy
+  on `conversations` calls `can_see_conversation()`, and because the
+  `messages`/`message_reactions` policies read `conversations` in a
+  subquery, a hidden chat's messages are hidden too. Owners/admins always
+  see everything; an assigned chat is always visible to its assignee. The
+  UPDATE policy's `WITH CHECK` is plain agent membership so an agent can
+  move a chat OUT of their own view (a transfer). ⚠️ Prisma bypasses RLS,
+  so every API send/draft/react path calls `assertConversationVisible`
+  (`common/conversations/conversation-access.util.ts`, 404 not 403), whose
+  `canSeeConversation` is a MIRROR of the SQL function, pinned by a table
+  test. Change one, change both. Routes: `account/departments` CRUD (admin,
+  audited) and `PUT account/members/:id/scope`.
 - **Endpoint map:** `docs/mobile-api-map.md` reconciles the handoff's proposed
   `/api/v1` routes with what exists. There is no mobile BFF on purpose.
 

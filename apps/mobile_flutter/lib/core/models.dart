@@ -68,11 +68,14 @@ class Conversation {
     this.lastInboundAt,
     this.contact,
     this.priority = 'normal',
+    this.departmentId,
   });
   final String id;
   final String status; // open | pending | closed
   /// Migration 116: low | normal | high | urgent.
   final String priority;
+  /// Migration 117: the team that owns the chat. Null = the shared queue.
+  final String? departmentId;
   final Channel channel;
   final int unreadCount;
   final String? assignedAgentId;
@@ -93,6 +96,7 @@ class Conversation {
         lastMessageAt: _date(j['last_message_at']),
         lastInboundAt: _date(j['last_inbound_at']),
         priority: (j['priority'] as String?) ?? 'normal',
+        departmentId: j['department_id'] as String?,
         contact: j['contact'] is Map<String, dynamic>
             ? Contact.fromJson(j['contact'] as Map<String, dynamic>)
             : null,

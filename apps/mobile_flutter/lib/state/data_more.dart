@@ -115,6 +115,16 @@ Future<void> setConversationStatus(String accountId, String id, String status) =
 Future<void> setConversationPriority(String accountId, String id, String priority) =>
     sb.from('conversations').update({'priority': priority}).eq('account_id', accountId).eq('id', id);
 
+/// Migration 117. Null returns the chat to the shared queue. The UPDATE
+/// policy lets an agent move a chat OUT of their own view (a transfer).
+Future<void> setConversationDepartment(
+        String accountId, String id, String? departmentId) =>
+    sb
+        .from('conversations')
+        .update({'department_id': departmentId})
+        .eq('account_id', accountId)
+        .eq('id', id);
+
 Future<void> assignConversation(String accountId, String id, String? userId) => sb
     .from('conversations')
     .update({'assigned_agent_id': userId})

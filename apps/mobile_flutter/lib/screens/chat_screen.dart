@@ -19,6 +19,7 @@ import '../state/auth.dart';
 import '../state/data_ops.dart';
 import '../state/data.dart';
 import '../state/data_more.dart';
+import '../state/data_c2.dart';
 import '../ui/widgets.dart';
 
 const _noteBg = Color(0xFFFBEFC9);
@@ -269,6 +270,78 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Migration 117: hand the chat to another team. For someone whose inbox
+  /// is scoped, the chat may leave their view, so the screen closes.
+  Future<void> _pickDepartment(String? current) async {
+    final List<Department> depts;
+    try {
+      depts = await ref.read(departmentsProvider.future);
+    } catch (_) {
+      _toast('Could not load departments');
+      return;
+    }
+    if (!mounted) return;
+    if (depts.isEmpty) {
+      _toast('No departments yet. An admin can add them under Team & access.');
+      return;
+    }
+    const shared = '__shared__';
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Move to department',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            ListTile(
+              leading: Icon(
+                  current == null ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: C.accent),
+              title: const Text('Shared queue'),
+              subtitle: const Text('Visible to every department'),
+              onTap: () => Navigator.pop(c, shared),
+            ),
+            for (final d in depts)
+              ListTile(
+                leading: Icon(
+                    d.id == current ? Icons.radio_button_checked : Icons.radio_button_off,
+                    color: C.accent),
+                title: Text(d.name),
+                onTap: () => Navigator.pop(c, d.id),
+              ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    final target = chosen == shared ? null : chosen;
+    if (target == current) return;
+    final accountId = ref.read(accountIdProvider);
+    if (accountId == null) return;
+    try {
+      await setConversationDepartment(accountId, _id, target);
+      ref.invalidate(conversationsProvider);
+      ref.invalidate(departmentsProvider);
+      final name = target == null
+          ? 'the shared queue'
+          : depts.firstWhere((d) => d.id == target).name;
+      final role = ref.read(authProvider).workspace?.role;
+      if (role == 'owner' || role == 'admin') {
+        ref.invalidate(conversationProvider(_id));
+        _toast('Moved to $name');
+      } else if (mounted) {
+        _toast('Moved to $name');
+        Navigator.of(context).maybePop();
+      }
+    } catch (e) {
+      _toast('Could not move the conversation');
+    }
+  }
+
   Future<void> _assign(String? userId) async {
     final accountId = ref.read(accountIdProvider);
     if (accountId == null) return;
@@ -448,6 +521,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     _askRating();
                   case 'priority':
                     _pickPriority(c.priority);
+                  case 'department':
+                    _pickDepartment(c.departmentId);
                 }
               },
               itemBuilder: (_) => [
@@ -458,6 +533,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 PopupMenuItem(
                     value: 'priority',
                     child: Text('Priority: ${priorityLabel(c.priority)}')),
+                const PopupMenuItem(
+                    value: 'department', child: Text('Move to department…')),
                 const PopupMenuDivider(),
                 PopupMenuItem(
                     value: 'ai',

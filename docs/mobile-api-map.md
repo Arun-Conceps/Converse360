@@ -22,6 +22,7 @@ There are two kinds of access:
 | `GET /api/v1/team/users` | `GET /account/members` | API |
 | `POST /api/v1/team/invitations` | `POST /account/invitations` (seat limit enforced by `@RequiresEntitlement('team_members')`) | API |
 | `PATCH /api/v1/team/users/{id}` | `PATCH /account/members/:userId` (role), `PUT …/capabilities`, `POST …/suspend` (moves open chats), `POST …/reactivate`, `DELETE …`. Each writes `account_audit_events` | API |
+| Departments / inbox scope | `GET/POST /account/departments`, `PATCH/DELETE /account/departments/:id`, `PUT /account/members/:userId/scope`; chats move by updating `conversations.department_id` (migration 117, RLS-enforced) | API + Direct |
 | `GET /api/v1/conversations` | `conversations` filtered by `account_id` | Direct |
 | `POST /api/v1/conversations/{id}/messages` | `POST /whatsapp/send`, `/instagram/send`, `/web/send` (per channel) | API |
 | `POST /api/v1/conversations/{id}/assignments` | `conversations.assigned_agent_id` update (also `priority`, migration 116) | Direct |

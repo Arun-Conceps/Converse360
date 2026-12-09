@@ -20,6 +20,8 @@ import {
 import { windowRemainingMs } from '../ig-window.util';
 import type { IgMediaType, IgReaction } from '../ig-api.util';
 import { HumanTakeoverService } from '../../common/conversations/human-takeover.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { assertConversationVisible } from '../../common/conversations/conversation-access.util';
 
 interface SendBody {
   conversation_id?: string;
@@ -45,6 +47,7 @@ export class InstagramDashboardController {
   constructor(
     private readonly send: InstagramSendService,
     private readonly takeover: HumanTakeoverService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -57,6 +60,7 @@ export class InstagramDashboardController {
     @Param('id') conversationId: string,
     @Res() res: Response,
   ) {
+    await assertConversationVisible(this.prisma, account, conversationId);
     const info = await this.send.describeWindow(
       account.accountId,
       conversationId,
@@ -88,6 +92,7 @@ export class InstagramDashboardController {
         .status(HttpStatus.BAD_REQUEST)
         .json({ error: 'conversation_id is required' });
     }
+    await assertConversationVisible(this.prisma, account, conversationId);
 
     // Replying IS the takeover: this endpoint sits behind
     // SupabaseAuthGuard, so reaching it means a person typed something.
@@ -163,6 +168,7 @@ export class InstagramDashboardController {
         .status(HttpStatus.BAD_REQUEST)
         .json({ error: 'conversation_id and message_id are required' });
     }
+    await assertConversationVisible(this.prisma, account, body.conversation_id);
 
     try {
       await this.send.react({

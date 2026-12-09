@@ -26,6 +26,7 @@ import {
 } from '../../v1/utils/phone.util';
 import { ApiError } from '../../v1/utils/respond.util';
 import { HumanTakeoverService } from '../../common/conversations/human-takeover.service';
+import { assertConversationVisible } from '../../common/conversations/conversation-access.util';
 
 interface BroadcastResult {
   phone: string;
@@ -162,6 +163,9 @@ export class WhatsappDashboardController {
           .status(HttpStatus.NOT_FOUND)
           .json({ error: 'Conversation not found' });
       }
+      // Migration 117: a scoped agent may not post into a chat they
+      // cannot see. Throws the same 404 as a missing conversation.
+      await assertConversationVisible(this.prisma, account, conv.id);
       conversationId = conv.id;
     } else {
       // contact_id path — verify contact belongs to this account first

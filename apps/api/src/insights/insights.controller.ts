@@ -14,6 +14,8 @@ import { CurrentAccount } from '../auth/decorators/current-account.decorator';
 import { RequireRole } from '../auth/decorators/require-role.decorator';
 import type { SupabaseAccountContext } from '../auth/types/account-context.type';
 import { InsightsService, windowDays } from './insights.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { assertConversationVisible } from '../common/conversations/conversation-access.util';
 
 /**
  * Service metrics and agent presence for the C2.0 mobile app.
@@ -28,7 +30,10 @@ import { InsightsService, windowDays } from './insights.service';
 @Controller('insights')
 @UseGuards(SupabaseAuthGuard)
 export class InsightsController {
-  constructor(private readonly insights: InsightsService) {}
+  constructor(
+    private readonly insights: InsightsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   @Get('response-times')
   responseTimes(
@@ -56,10 +61,15 @@ export class InsightsController {
 
   @Post('csat/request')
   @RequireRole('agent')
-  requestCsat(
+  async requestCsat(
     @CurrentAccount() account: SupabaseAccountContext,
     @Body() body: { conversation_id?: string },
   ) {
+    await assertConversationVisible(
+      this.prisma,
+      account,
+      String(body?.conversation_id ?? '') || null,
+    );
     return this.insights.requestCsat(
       account.accountId,
       account.userId,

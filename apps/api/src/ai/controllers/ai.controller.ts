@@ -35,6 +35,7 @@ import {
   type ChatMessage,
   type EmbeddingsProvider,
 } from '../lib/types';
+import { assertConversationVisible } from '../../common/conversations/conversation-access.util';
 
 const PROVIDERS: AiProvider[] = ['openai', 'anthropic', 'gemini'];
 const EMBEDDINGS_PROVIDERS: EmbeddingsProvider[] = ['openai', 'gemini'];
@@ -457,6 +458,7 @@ export class AiController {
     if (!conversation) {
       throw new HttpException('Conversation not found', HttpStatus.NOT_FOUND);
     }
+    await assertConversationVisible(this.prisma, account, conversation.id);
 
     // `loadAiConfig` now raises a typed AiError for an undecryptable key
     // rather than returning null, so the blanket catch that used to
@@ -609,7 +611,8 @@ export class AiController {
   @RequireRole('agent')
   async playgroundChat(
     @CurrentAccount() account: SupabaseAccountContext,
-    @Body() body: { messages?: ChatMessage[]; mode?: string; agent_id?: string },
+    @Body()
+    body: { messages?: ChatMessage[]; mode?: string; agent_id?: string },
   ) {
     const rawMessages = body?.messages;
     if (!Array.isArray(rawMessages)) {

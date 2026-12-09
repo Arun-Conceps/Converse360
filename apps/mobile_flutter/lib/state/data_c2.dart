@@ -26,6 +26,8 @@ class Member {
     this.availability = 'online',
     this.suspendedAt,
     this.capabilities = const [],
+    this.departmentId,
+    this.inboxScope = 'all',
   });
   final String userId;
   final String name;
@@ -40,6 +42,10 @@ class Member {
   /// Migration 114: extra permissions on an agent membership
   /// (campaign_manager, campaign_approver).
   final List<String> capabilities;
+  /// Migration 117: which team they sit in, and which chats they see
+  /// (all | department | assigned). Owners and admins always see everything.
+  final String? departmentId;
+  final String inboxScope;
 
   factory Member.fromJson(Map<String, dynamic> j) {
     final name = (j['full_name'] as String?)?.trim() ?? '';
@@ -55,6 +61,8 @@ class Member {
       capabilities: [
         for (final c in (j['capabilities'] as List? ?? const [])) '$c'
       ],
+      departmentId: j['department_id'] as String?,
+      inboxScope: (j['inbox_scope'] as String?) ?? 'all',
     );
   }
 }
@@ -70,6 +78,61 @@ final teamProvider = FutureProvider.autoDispose<List<Member>>((ref) async {
       .map((e) => Member.fromJson(e as Map<String, dynamic>))
       .toList();
 });
+
+// ---- departments (migration 117) --------------------------------------------
+
+class Department {
+  const Department(
+      {required this.id,
+      required this.name,
+      this.members = 0,
+      this.openConversations = 0});
+  final String id;
+  final String name;
+  final int members;
+  final int openConversations;
+
+  factory Department.fromJson(Map<String, dynamic> j) => Department(
+        id: j['id'] as String,
+        name: (j['name'] as String?) ?? 'Department',
+        members: (j['members'] as num?)?.toInt() ?? 0,
+        openConversations: (j['open_conversations'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// GET /account/departments. An API without the route (older build) reads
+/// as "no departments" rather than an error on every screen that asks.
+final departmentsProvider =
+    FutureProvider.autoDispose<List<Department>>((ref) async {
+  final accountId = ref.watch(accountIdProvider);
+  if (accountId == null) return const [];
+  try {
+    final res = await ref.read(apiProvider).request('GET', '/account/departments')
+        as Map<String, dynamic>;
+    return [
+      for (final d in (res['departments'] as List? ?? const []))
+        Department.fromJson(d as Map<String, dynamic>)
+    ];
+  } on ApiException catch (e) {
+    if (e.status == 404) return const [];
+    rethrow;
+  }
+});
+
+const inboxScopes = ['all', 'department', 'assigned'];
+
+String inboxScopeLabel(String s) => switch (s) {
+      'department' => 'Their department',
+      'assigned' => 'Assigned to them',
+      _ => 'All conversations',
+    };
+
+String inboxScopeHint(String s) => switch (s) {
+      'department' =>
+        'Chats in their department, the shared queue and anything assigned to them',
+      'assigned' => 'Only chats assigned to them',
+      _ => 'Every conversation in the workspace',
+    };
 
 class Invitation {
   const Invitation(

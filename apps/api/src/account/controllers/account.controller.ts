@@ -184,6 +184,8 @@ export class AccountController {
         availability_at: true,
         suspended_at: true,
         capabilities: true,
+        department_id: true,
+        inbox_scope: true,
       },
       orderBy: { created_at: 'asc' },
     });
@@ -216,6 +218,8 @@ export class AccountController {
           availability_at: r.availability_at,
           suspended_at: r.suspended_at,
           capabilities: r.capabilities,
+          department_id: r.department_id,
+          inbox_scope: r.inbox_scope,
         };
       });
 

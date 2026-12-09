@@ -27,9 +27,12 @@ class TeamScreen extends ConsumerWidget {
     final plan = ref.watch(planInfoProvider).value;
     final invites = ref.watch(invitationsProvider).value ?? const [];
     final load = ref.watch(assignmentLoadProvider).value ?? const {};
+    final depts = ref.watch(departmentsProvider).value ?? const <Department>[];
+    final deptName = {for (final d in depts) d.id: d.name};
 
     Future<void> refresh() async {
       ref.invalidate(teamProvider);
+      ref.invalidate(departmentsProvider);
       ref.invalidate(invitationsProvider);
       ref.invalidate(assignmentLoadProvider);
       ref.invalidate(planInfoProvider);
@@ -101,10 +104,40 @@ class TeamScreen extends ConsumerWidget {
                     MemberRow(
                       member: m,
                       load: load[m.userId],
+                      department: deptName[m.departmentId],
                       onTap: () => showMemberSheet(context, ref, m),
                     ),
                 ]),
         ),
+        SectionLabel('Departments',
+            trailing: Text(depts.isEmpty ? '' : '${depts.length}',
+                style: TextStyle(color: C.muted, fontSize: 12))),
+        MenuGroup([
+          for (final d in depts)
+            MenuRow(
+              icon: Icons.groups_outlined,
+              title: d.name,
+              subtitle:
+                  '${d.members} member${d.members == 1 ? '' : 's'} · ${d.openConversations} open chat${d.openConversations == 1 ? '' : 's'}',
+              onTap: _canManage(myRole)
+                  ? () => _departmentActions(context, ref, d)
+                  : null,
+            ),
+          if (_canManage(myRole))
+            MenuRow(
+              icon: Icons.add,
+              title: 'Add department',
+              subtitle: depts.isEmpty
+                  ? 'Split the inbox by team, e.g. Sales and Support'
+                  : null,
+              onTap: () => _editDepartment(context, ref, null),
+            )
+          else if (depts.isEmpty)
+            const MenuRow(
+                icon: Icons.groups_outlined,
+                title: 'No departments',
+                subtitle: 'Everyone shares one inbox'),
+        ]),
         if (invites.isNotEmpty) ...[
           SectionLabel('Pending invitations',
               trailing: Text('${invites.length}',
@@ -135,6 +168,109 @@ class TeamScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _editDepartment(
+      BuildContext context, WidgetRef ref, Department? d) async {
+    final ctl = TextEditingController(text: d?.name ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(d == null ? 'New department' : 'Rename department'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          maxLength: 60,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Name'),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctl.text),
+              child: Text(d == null ? 'Create' : 'Save')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      await ref.read(apiProvider).request(
+          d == null ? 'POST' : 'PATCH',
+          d == null ? '/account/departments' : '/account/departments/${d.id}',
+          body: {'name': name.trim()});
+      ref.invalidate(departmentsProvider);
+      if (context.mounted) {
+        toast(context, d == null ? 'Department created' : 'Department renamed');
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+  }
+
+  Future<void> _departmentActions(
+      BuildContext context, WidgetRef ref, Department d) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(d.name,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Rename'),
+            onTap: () => Navigator.pop(c, 'rename'),
+          ),
+          ListTile(
+            leading: Icon(Icons.delete_outline, color: C.bad),
+            title: Text('Delete', style: TextStyle(color: C.bad)),
+            subtitle: const Text(
+                'Its chats go to the shared queue and its members to no department'),
+            onTap: () => Navigator.pop(c, 'delete'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (!context.mounted) return;
+    if (action == 'rename') return _editDepartment(context, ref, d);
+    if (action != 'delete') return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete ${d.name}?'),
+        content: const Text(
+            'Nothing is lost: its conversations move to the shared queue, '
+            'which every department can see.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.bad),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref
+          .read(apiProvider)
+          .request('DELETE', '/account/departments/${d.id}');
+      ref.invalidate(departmentsProvider);
+      ref.invalidate(teamProvider);
+      if (context.mounted) toast(context, '${d.name} deleted');
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+  }
+
   Future<void> _revoke(BuildContext context, WidgetRef ref, Invitation i) async {
     try {
       await ref
@@ -149,9 +285,11 @@ class TeamScreen extends ConsumerWidget {
 }
 
 class MemberRow extends StatelessWidget {
-  const MemberRow({super.key, required this.member, this.load, this.onTap});
+  const MemberRow(
+      {super.key, required this.member, this.load, this.onTap, this.department});
   final Member member;
   final Load? load;
+  final String? department;
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => MenuRow(
@@ -167,7 +305,7 @@ class MemberRow extends StatelessWidget {
         ]),
         title: member.name,
         subtitle:
-            '${roleLabel(member.role)} · ${member.suspended ? 'Suspended' : availabilityLabels[member.availability] ?? member.availability} · ${load?.open ?? 0} open · ${load?.total ?? 0} handled',
+            '${roleLabel(member.role)}${department == null ? '' : ' · $department'} · ${member.suspended ? 'Suspended' : availabilityLabels[member.availability] ?? member.availability} · ${load?.open ?? 0} open · ${load?.total ?? 0} handled',
         onTap: onTap,
         trailing: Pill(member.suspended ? 'Suspended' : roleLabel(member.role),
             tone: member.suspended
@@ -443,6 +581,26 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     }
   }
 
+  /// PUT /account/members/:id/scope — only the keys sent change.
+  Future<void> _setScope(Map<String, Object?> body, String done) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiProvider).request(
+          'PUT', '/account/members/${widget.member.userId}/scope',
+          body: body);
+      ref.invalidate(teamProvider);
+      ref.invalidate(departmentsProvider);
+      if (mounted) {
+        Navigator.of(context).pop();
+        toast(context, done);
+      }
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   static const _capabilityVerb = {
     'campaign_manager': 'create campaigns',
     'campaign_approver': 'approve campaigns',
@@ -463,6 +621,73 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Migration 117. Owners and admins always see every chat, so for them
+  /// only the department (a label and a count) is offered.
+  List<Widget> _inboxAccess(Member m) {
+    final depts = ref.watch(departmentsProvider).value ?? const <Department>[];
+    final scoped = m.role == 'agent' || m.role == 'viewer';
+    if (depts.isEmpty && !scoped) return const [];
+    return [
+      const SizedBox(height: 14),
+      const Text('Inbox access', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      if (depts.isNotEmpty)
+        DropdownButtonFormField<String?>(
+          initialValue: depts.any((d) => d.id == m.departmentId)
+              ? m.departmentId
+              : null,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Department'),
+          items: [
+            const DropdownMenuItem(value: null, child: Text('No department')),
+            for (final d in depts)
+              DropdownMenuItem(value: d.id, child: Text(d.name)),
+          ],
+          onChanged: _busy
+              ? null
+              : (v) {
+                  if (v == m.departmentId) return;
+                  final name = depts
+                      .where((d) => d.id == v)
+                      .map((d) => d.name)
+                      .firstOrNull;
+                  _setScope({
+                    'department_id': v,
+                    // Leaving a department cannot leave a department-only
+                    // inbox pointing at nothing.
+                    if (v == null && m.inboxScope == 'department')
+                      'inbox_scope': 'all',
+                  }, name == null
+                      ? '${m.name} has no department'
+                      : '${m.name} is in $name');
+                },
+        ),
+      if (scoped) ...[
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final s in inboxScopes)
+            ChoiceChip(
+              label: Text(inboxScopeLabel(s)),
+              selected: m.inboxScope == s,
+              selectedColor: C.accentSoft,
+              onSelected: _busy ||
+                      m.inboxScope == s ||
+                      (s == 'department' && m.departmentId == null)
+                  ? null
+                  : (_) => _setScope({'inbox_scope': s},
+                      '${m.name} now sees: ${inboxScopeLabel(s).toLowerCase()}'),
+            ),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+            m.departmentId == null && depts.isNotEmpty
+                ? '${inboxScopeHint(m.inboxScope)}. Put them in a department to limit them to it.'
+                : inboxScopeHint(m.inboxScope),
+            style: TextStyle(color: C.muted, fontSize: 12)),
+      ],
+    ];
   }
 
   @override
@@ -531,6 +756,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
                 _busy ? null : (v) => _setCapability('campaign_approver', v),
           ),
         ],
+        ..._inboxAccess(m),
         const SizedBox(height: 14),
         if (m.suspended)
           AppButton('Reactivate', loading: _busy, onPressed: _reactivate)
