@@ -12,7 +12,7 @@ import '../../ui/widgets.dart';
 import 'plan_screen.dart';
 
 const supportEmail = 'support@converse360.in';
-const appVersion = '1.5.0';
+const appVersion = '1.6.0';
 
 /// Expert support: a ticket filed here lands in the Converse360 support desk
 /// (the admin panel) with its response clock already running. Context sent

@@ -244,7 +244,7 @@ class MoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'Converse360 · version 1.5.0',
+                'Converse360 · version 1.6.0',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),
