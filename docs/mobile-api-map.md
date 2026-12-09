@@ -53,5 +53,11 @@ There are two kinds of access:
   is no general `Idempotency-Key` header.
 - **Consistent errors**: API errors are `{ error, code? }` JSON with the HTTP
   status. This is not RFC 7807.
-- **OpenAPI 3.1**: not generated. `apps/api` has no `@nestjs/swagger`;
-  adding it is a separate piece of work.
+- **OpenAPI**: `docs/openapi.json` (3.0.3), regenerated with
+  `npm run openapi` in `apps/api`. It is built from Nest's own route
+  metadata, not `@nestjs/swagger`, so it lists every route with its method,
+  path parameters, credential (member JWT, API key, internal secret or
+  none) and the role or API scope it requires. Request and response bodies
+  are left open: the API validates by hand rather than with DTO classes, so
+  there is nothing truthful to generate them from. The tables above are
+  the reference for bodies.

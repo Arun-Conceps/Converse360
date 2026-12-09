@@ -45,9 +45,15 @@ turbo.json             Tasks: build, dev, lint, test, typecheck, generate.
 | Format                                | `npm run format` (prettier)                                       |
 | API only                              | `cd apps/api && npm run dev` (nest watch)                         |
 | API tests                             | `cd apps/api && npm test` (**vitest**)                            |
+| OpenAPI spec                          | `cd apps/api && npm run openapi` → `docs/openapi.json`            |
 | Prisma                                | `npm run db:generate` \| `db:migrate` \| `db:push` \| `db:studio` |
 | Web only                              | `cd apps/web && npm run dev`                                      |
 | Admin panel only                      | `npm run dev --workspace=admin-panel`                             |
+
+⚠️ On Windows, run the API tests from a shell whose working directory has an
+UPPERCASE drive letter (`C:\...`). From `c:\...` vitest loads two copies of
+itself and every file fails with "failed to find the current suite" or
+"reading 'config'" — nothing to do with the tests.
 
 Both apps test with **vitest** (not Jest). API lint = eslint + prettier; web lint = `eslint`.
 

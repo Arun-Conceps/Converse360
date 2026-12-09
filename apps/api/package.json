@@ -16,6 +16,7 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
+    "openapi": "nest build && node dist/src/openapi/generate-openapi.js",
     "prisma:generate": "npm run generate --workspace=@repo/database",
     "prisma:push": "npm run push --workspace=@repo/database",
     "prisma:migrate": "npm run migrate --workspace=@repo/database",
