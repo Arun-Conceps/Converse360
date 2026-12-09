@@ -103,7 +103,7 @@ export class BroadcastScheduleService implements OnModuleInit, OnModuleDestroy {
     return released;
   }
 
-  /** Cancel a broadcast that has not started. False if it already has. */
+  /** Cancel a broadcast that has not started, or is paused. False otherwise. */
   async cancel(accountId: string, id: string): Promise<boolean> {
     const r = await this.prisma.broadcasts.updateMany({
       // 'pending_approval' (migration 112) is withdrawable too: nothing
@@ -111,7 +111,9 @@ export class BroadcastScheduleService implements OnModuleInit, OnModuleDestroy {
       where: {
         id,
         account_id: accountId,
-        status: { in: ['scheduled', 'pending_approval'] },
+        // 'paused' (migration 115): its remaining recipients are simply
+        // never released.
+        status: { in: ['scheduled', 'pending_approval', 'paused'] },
       },
       data: { status: 'cancelled', updated_at: new Date() },
     });

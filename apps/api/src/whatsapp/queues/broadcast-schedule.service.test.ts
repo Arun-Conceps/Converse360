@@ -90,14 +90,14 @@ describe('BroadcastScheduleService.releaseDue', () => {
 });
 
 describe('BroadcastScheduleService.cancel', () => {
-  it('only cancels a not-yet-started broadcast of this account', async () => {
+  it('only cancels a not-yet-started or paused broadcast of this account', async () => {
     const t = build({ due: [], pending: [] });
     expect(await t.svc.cancel('a1', 'b1')).toBe(true);
     expect(t.updateMany.mock.calls[0][0]).toMatchObject({
       where: {
         id: 'b1',
         account_id: 'a1',
-        status: { in: ['scheduled', 'pending_approval'] },
+        status: { in: ['scheduled', 'pending_approval', 'paused'] },
       },
     });
   });

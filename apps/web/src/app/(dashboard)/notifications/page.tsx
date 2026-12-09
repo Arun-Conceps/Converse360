@@ -9,7 +9,14 @@ import {
   rowBelongsToWorkspace,
 } from "@/lib/workspace/realtime-scope";
 import type { Notification } from "@/types";
-import { AtSign, Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
+import {
+  AtSign,
+  Bell,
+  CheckCheck,
+  Loader2,
+  Megaphone,
+  UserPlus,
+} from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -20,6 +27,7 @@ import { toast } from "sonner";
 const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
   note_mention: AtSign,
+  campaign_approval: Megaphone,
 };
 
 export default function NotificationsPage() {

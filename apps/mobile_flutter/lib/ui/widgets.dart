@@ -231,6 +231,7 @@ class StatusChip extends StatelessWidget {
         (Icons.schedule, C.accent, C.surface, C.accent),
       'failed' || 'rejected' || 'error' || 'cancelled' =>
         (Icons.error_outline, C.bad, C.badSoft, null),
+      'paused' => (Icons.pause_circle_outline, C.warn, C.warnSoft, null),
       _ => (Icons.edit_note, C.muted, C.surface2, null),
     };
     final label = s.isEmpty ? '' : '${s[0].toUpperCase()}${s.substring(1).replaceAll('_', ' ')}';

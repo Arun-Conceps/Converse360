@@ -18,6 +18,16 @@ import {
   HEADER_MEDIA_KEY,
   HEADER_TEXT_KEY,
 } from '../queues/broadcast-template.util';
+import {
+  DEFAULT_MESSAGE_RATE_MINOR,
+  DEFAULT_RATE_CURRENCY,
+  dedupeByPhone,
+  estimateCostMinor,
+  spendRefusal,
+  templateBlocker,
+  type Objective,
+} from './campaign-preflight.util';
+import { canApproveCampaigns } from '../../account/capabilities.util';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -86,6 +96,36 @@ export interface CreateDashboardBroadcastParams {
    * stricter answer.
    */
   creatorRole?: string;
+  /** Migration 115 — the five-step wizard's record. All optional so the
+   *  web wizard and older app builds keep working unchanged. */
+  objective?: Objective | null;
+  /** The author's ceiling on the estimated cost, minor units. */
+  spendCapMinor?: number | null;
+  /** Who the author asked to approve. Validated, then notified. */
+  requestedApproverId?: string | null;
+}
+
+/** What the wizard shows at step 2 and step 5, computed without writing. */
+export interface CampaignPreflight {
+  matched: number;
+  excludedNoPhone: number;
+  excludedOptedOut: number;
+  duplicatesRemoved: number;
+  eligible: number;
+  rateMinor: number;
+  currency: string;
+  estimatedCostMinor: number;
+  spendRefusal: string | null;
+  maxRecipients: number | null;
+  overMaxRecipients: boolean;
+  needsApproval: boolean;
+  templateProblem: string | null;
+  sender: {
+    phoneNumberId: string;
+    status: string;
+    qualityRating: string | null;
+    messagingLimitTier: string | null;
+  } | null;
 }
 
 /** off | agents | everyone — see migration 112. */
@@ -98,12 +138,20 @@ export interface CampaignPolicy {
   approvalAboveRecipients: number | null;
   /** Hard ceiling per campaign. */
   maxRecipients: number | null;
+  /** Migration 115: estimated cost per message, minor units. null = default. */
+  messageRateMinor: number | null;
+  rateCurrency: string;
+  /** Migration 115: ceiling on one campaign's estimated cost. */
+  maxSpendMinor: number | null;
 }
 
 export const DEFAULT_POLICY: CampaignPolicy = {
   mode: 'off',
   approvalAboveRecipients: null,
   maxRecipients: null,
+  messageRateMinor: null,
+  rateCurrency: DEFAULT_RATE_CURRENCY,
+  maxSpendMinor: null,
 };
 
 /**
@@ -111,11 +159,12 @@ export const DEFAULT_POLICY: CampaignPolicy = {
  * The recipient threshold is a SPEND control, so it applies to every role.
  */
 export function needsApproval(
-  policy: ApprovalMode | CampaignPolicy,
+  policy:
+    ApprovalMode | Pick<CampaignPolicy, 'mode' | 'approvalAboveRecipients'>,
   role: string,
   recipients = 0,
 ): boolean {
-  const p: CampaignPolicy =
+  const p =
     typeof policy === 'string' ? { ...DEFAULT_POLICY, mode: policy } : policy;
   if (
     p.approvalAboveRecipients != null &&
@@ -264,6 +313,9 @@ export class DashboardBroadcastService {
         approval_mode: true,
         approval_above_recipients: true,
         max_recipients: true,
+        message_rate_minor: true,
+        rate_currency: true,
+        max_spend_minor: true,
       },
     });
     if (!row) return DEFAULT_POLICY;
@@ -272,6 +324,11 @@ export class DashboardBroadcastService {
       mode: m === 'agents' || m === 'everyone' ? m : 'off',
       approvalAboveRecipients: row.approval_above_recipients ?? null,
       maxRecipients: row.max_recipients ?? null,
+      messageRateMinor:
+        row.message_rate_minor == null ? null : Number(row.message_rate_minor),
+      rateCurrency: row.rate_currency || DEFAULT_RATE_CURRENCY,
+      maxSpendMinor:
+        row.max_spend_minor == null ? null : Number(row.max_spend_minor),
     };
   }
 
@@ -369,6 +426,15 @@ export class DashboardBroadcastService {
       });
     }
 
+    const templateProblem = await this.templateProblem(
+      accountId,
+      templateName,
+      templateLanguage,
+    );
+    if (templateProblem) {
+      throw new BadRequestException({ error: templateProblem });
+    }
+
     const contacts = await this.resolveAudience(accountId, userId, audience);
     if (contacts.length === 0) {
       throw new BadRequestException({
@@ -425,6 +491,22 @@ export class DashboardBroadcastService {
       });
     }
 
+    const estimatedCostMinor = estimateCostMinor(
+      contacts.length,
+      policy.messageRateMinor,
+    );
+    const overSpend = spendRefusal({
+      estimateMinor: estimatedCostMinor,
+      currency: policy.rateCurrency,
+      spendCapMinor: params.spendCapMinor ?? null,
+      maxSpendMinor: policy.maxSpendMinor,
+    });
+    if (overSpend) throw new BadRequestException({ error: overSpend });
+
+    const requestedApproverId = params.requestedApproverId
+      ? await this.assertApprover(accountId, userId, params.requestedApproverId)
+      : null;
+
     await this.assertCanSendBroadcast(accountId, contacts.length);
 
     const pending = needsApproval(
@@ -462,6 +544,12 @@ export class DashboardBroadcastService {
             : 'queued',
         scheduled_at: scheduledAt,
         total_recipients: contacts.length,
+        objective: params.objective ?? null,
+        estimated_cost_minor: BigInt(estimatedCostMinor),
+        cost_currency: policy.rateCurrency,
+        spend_cap_minor:
+          params.spendCapMinor == null ? null : BigInt(params.spendCapMinor),
+        requested_approver_id: pending ? requestedApproverId : null,
       },
       select: { id: true },
     });
@@ -486,6 +574,13 @@ export class DashboardBroadcastService {
           actor_user_id: userId,
         },
       });
+      await this.notifyApprover(
+        accountId,
+        userId,
+        requestedApproverId,
+        name.trim(),
+        contacts.length,
+      );
       return {
         id: broadcast.id,
         totalRecipients: contacts.length,
@@ -512,6 +607,27 @@ export class DashboardBroadcastService {
     userId: string,
     audience: AudienceConfig,
   ): Promise<AudienceContact[]> {
+    return (await this.resolveAudienceDetailed(accountId, userId, audience))
+      .contacts;
+  }
+
+  /**
+   * The audience plus what was removed on the way and why — the step-2
+   * eligibility count. `dryRun` skips the CSV upsert (a preview must not
+   * create contacts); a CSV preview counts its rows instead.
+   */
+  private async resolveAudienceDetailed(
+    accountId: string,
+    userId: string,
+    audience: AudienceConfig,
+    dryRun = false,
+  ): Promise<{
+    contacts: AudienceContact[];
+    matched: number;
+    noPhone: number;
+    optedOut: number;
+    duplicates: number;
+  }> {
     const select = {
       id: true,
       phone: true,
@@ -565,6 +681,18 @@ export class DashboardBroadcastService {
         where: { id: { in: audience.contactIds }, account_id: accountId },
         select,
       });
+    } else if (
+      audience.type === 'csv' &&
+      audience.csvContacts?.length &&
+      dryRun
+    ) {
+      contacts = audience.csvContacts.map((c, i) => ({
+        id: `csv-${i}`,
+        phone: c.phone || null,
+        name: c.name ?? null,
+        email: null,
+        company: null,
+      }));
     } else if (audience.type === 'csv' && audience.csvContacts?.length) {
       contacts = await this.upsertCsvContacts(
         accountId,
@@ -613,13 +741,196 @@ export class DashboardBroadcastService {
     // technically impossible and a fast route to app restriction.
     // Filtering here means one silent, correct exclusion instead of N
     // per-recipient send failures.
+    const matched = contacts.length;
     const withPhone = contacts.filter((c): c is AudienceContact =>
       Boolean(c.phone),
     );
 
     // Honour opt-outs (migration 102) on EVERY audience type, CSV included —
     // an uploaded list is exactly where somebody who said STOP reappears.
-    return excludeOptedOut(this.prisma, accountId, withPhone);
+    const allowed = await excludeOptedOut(this.prisma, accountId, withPhone);
+    // One handset, one message (migration 115).
+    const { kept, duplicates } = dedupeByPhone(allowed);
+    return {
+      contacts: kept,
+      matched,
+      noPhone: matched - withPhone.length,
+      optedOut: withPhone.length - allowed.length,
+      duplicates,
+    };
+  }
+
+  /**
+   * Everything the wizard needs to show before submitting, and nothing
+   * written. Uses the same resolution and the same policy as
+   * createAndQueue, so the number previewed is the number charged.
+   */
+  async preflight(
+    accountId: string,
+    userId: string,
+    params: {
+      audience?: AudienceConfig;
+      templateName?: string | null;
+      templateLanguage?: string | null;
+      spendCapMinor?: number | null;
+      creatorRole?: string;
+    },
+  ): Promise<CampaignPreflight> {
+    const policy = await this.campaignPolicy(accountId);
+    const config = await this.prisma.whatsapp_config.findFirst({
+      where: { account_id: accountId },
+      select: {
+        phone_number_id: true,
+        status: true,
+        quality_rating: true,
+        messaging_limit_tier: true,
+      },
+    });
+    const r =
+      params.audience &&
+      typeof params.audience === 'object' &&
+      params.audience.type
+        ? await this.resolveAudienceDetailed(
+            accountId,
+            userId,
+            params.audience,
+            true,
+          )
+        : { contacts: [], matched: 0, noPhone: 0, optedOut: 0, duplicates: 0 };
+    const eligible = r.contacts.length;
+    const rateMinor = policy.messageRateMinor ?? DEFAULT_MESSAGE_RATE_MINOR;
+    const estimatedCostMinor = estimateCostMinor(
+      eligible,
+      policy.messageRateMinor,
+    );
+    return {
+      matched: r.matched,
+      excludedNoPhone: r.noPhone,
+      excludedOptedOut: r.optedOut,
+      duplicatesRemoved: r.duplicates,
+      eligible,
+      rateMinor,
+      currency: policy.rateCurrency,
+      estimatedCostMinor,
+      spendRefusal: spendRefusal({
+        estimateMinor: estimatedCostMinor,
+        currency: policy.rateCurrency,
+        spendCapMinor: params.spendCapMinor ?? null,
+        maxSpendMinor: policy.maxSpendMinor,
+      }),
+      maxRecipients: policy.maxRecipients,
+      overMaxRecipients:
+        policy.maxRecipients != null && eligible > policy.maxRecipients,
+      needsApproval: needsApproval(
+        policy,
+        params.creatorRole ?? 'agent',
+        eligible,
+      ),
+      templateProblem: params.templateName
+        ? await this.templateProblem(
+            accountId,
+            params.templateName,
+            params.templateLanguage || 'en_US',
+          )
+        : null,
+      sender: config
+        ? {
+            phoneNumberId: config.phone_number_id,
+            status: config.status,
+            qualityRating: config.quality_rating,
+            messagingLimitTier: config.messaging_limit_tier,
+          }
+        : null,
+    };
+  }
+
+  /**
+   * A template we hold a row for must be APPROVED. One we hold no row for
+   * is let through: the web wizard can send a template that was created
+   * in Meta's own tools and never synced, and refusing it would break a
+   * flow that works today.
+   */
+  async templateProblem(
+    accountId: string,
+    name: string,
+    language: string,
+  ): Promise<string | null> {
+    const row = await this.prisma.message_templates.findFirst({
+      where: { account_id: accountId, name, language },
+      select: { status: true },
+    });
+    return row ? templateBlocker(row.status) : null;
+  }
+
+  /** Teammates who may approve a campaign this user submits. */
+  async approverCandidates(
+    accountId: string,
+    userId: string,
+  ): Promise<{ user_id: string; name: string; role: string }[]> {
+    const policy = await this.campaignPolicy(accountId);
+    const members = await this.prisma.account_members.findMany({
+      where: { account_id: accountId, suspended_at: null },
+      select: { user_id: true, role: true, capabilities: true },
+    });
+    const ok = members.filter(
+      (m) =>
+        canApproveCampaigns(m.role, m.capabilities ?? []) &&
+        // Under separation of duties the author cannot be their own approver.
+        !(policy.mode === 'everyone' && m.user_id === userId),
+    );
+    const people = await this.prisma.profile.findMany({
+      where: { userId: { in: ok.map((m) => m.user_id) } },
+      select: { userId: true, fullName: true, email: true },
+    });
+    const nameOf = new Map(
+      people.map((p) => [p.userId, p.fullName || p.email || 'Teammate']),
+    );
+    return ok.map((m) => ({
+      user_id: m.user_id,
+      name: nameOf.get(m.user_id) ?? 'Teammate',
+      role: m.role,
+    }));
+  }
+
+  private async assertApprover(
+    accountId: string,
+    userId: string,
+    approverId: string,
+  ): Promise<string> {
+    const ok = await this.approverCandidates(accountId, userId);
+    if (!ok.some((m) => m.user_id === approverId)) {
+      throw new BadRequestException({
+        error: 'That teammate cannot approve campaigns in this workspace.',
+      });
+    }
+    return approverId;
+  }
+
+  /** Best effort: a failed notification must not lose the campaign. */
+  private async notifyApprover(
+    accountId: string,
+    actorUserId: string,
+    approverId: string | null,
+    name: string,
+    recipients: number,
+  ): Promise<void> {
+    if (!approverId) return;
+    try {
+      await this.prisma.notifications.create({
+        data: {
+          account_id: accountId,
+          user_id: approverId,
+          actor_user_id: actorUserId,
+          type: 'campaign_approval',
+          title: `Campaign waiting for your approval: ${name}`.slice(0, 200),
+          body: `${recipients} recipients`,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `approver notification failed: ${(err as Error).message}`,
+      );
+    }
   }
 
   /**

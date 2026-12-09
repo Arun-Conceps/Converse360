@@ -1225,6 +1225,13 @@ model broadcasts {
   created_at           DateTime?              @default(now()) @db.Timestamptz(6)
   updated_at           DateTime?              @default(now()) @db.Timestamptz(6)
   account_id           String                 @db.Uuid
+  /// Migration 115: the five-step wizard's record.
+  objective             String?
+  estimated_cost_minor  BigInt?
+  cost_currency         String?
+  spend_cap_minor       BigInt?
+  requested_approver_id String?                @db.Uuid
+  paused_at             DateTime?              @db.Timestamptz(6)
   broadcast_recipients broadcast_recipients[]
   accounts             Account                @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   users                users                  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -3311,6 +3318,11 @@ model campaign_policies {
   approval_above_recipients Int?
   /// Migration 113: hard ceiling per campaign.
   max_recipients            Int?
+  /// Migration 115: estimated Meta charge per message, minor units. NULL = API default.
+  message_rate_minor        BigInt?
+  rate_currency             String  @default("INR")
+  /// Migration 115: ceiling on one campaign's estimated cost, minor units.
+  max_spend_minor           BigInt?
   updated_by    String?  @db.Uuid
   updated_at    DateTime @default(now()) @db.Timestamptz(6)
 

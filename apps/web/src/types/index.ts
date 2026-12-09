@@ -318,7 +318,10 @@ export interface Conversation {
 // Notifications (migration 027)
 // ============================================================
 
-export type NotificationType = 'conversation_assigned' | 'note_mention';
+export type NotificationType =
+  | 'conversation_assigned'
+  | 'note_mention'
+  | 'campaign_approval';
 
 export interface Notification {
   id: string;
@@ -682,7 +685,16 @@ export interface Deal {
  * "nothing has arrived" is the correct and expected state.
  */
 export type BroadcastStatus =
-  'draft' | 'queued' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled';
+  | 'draft'
+  | 'pending_approval'
+  | 'rejected'
+  | 'queued'
+  | 'scheduled'
+  | 'sending'
+  | 'paused'
+  | 'sent'
+  | 'failed'
+  | 'cancelled';
 export type RecipientStatus =
   'pending' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
 

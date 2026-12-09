@@ -97,7 +97,11 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Cancel this broadcast?'),
-        content: Text('"${x.name}" will not be sent.'),
+        content: Text(
+          x.status == 'paused'
+              ? '"${x.name}" stops here. Recipients not yet reached will not get it.'
+              : '"${x.name}" will not be sent.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -120,6 +124,40 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       Navigator.of(context).maybePop(); // close the report sheet
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Broadcast cancelled.')));
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not reach the server.')),
+        );
+      }
+    }
+  }
+
+  bool get _canOperate {
+    final a = currentAccess(ref);
+    return a.createCampaigns || a.approveCampaigns;
+  }
+
+  Future<void> _operate(Broadcast x, String action) async {
+    try {
+      await ref
+          .read(apiProvider)
+          .request('POST', '/whatsapp/broadcasts/${x.id}/$action');
+      ref.invalidate(broadcastsProvider);
+      if (!mounted) return;
+      Navigator.of(context).maybePop(); // close the report sheet
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            action == 'pause' ? 'Campaign paused.' : 'Campaign resumed.',
+          ),
+        ),
+      );
     } on ApiException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -211,9 +249,31 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               stat(Icons.reply_outlined, 'Replied', x.replied, of: x.sent),
             ],
           ),
-          if (x.status == 'scheduled')
+          // Migration 115: a running campaign can be paused and resumed;
+          // a paused or scheduled one can be cancelled. The server
+          // decides; these buttons only appear where it would agree.
+          if (_canOperate &&
+              (x.status == 'queued' || x.status == 'sending'))
             AppButton(
-              'Cancel scheduled broadcast',
+              'Pause sending',
+              onPressed: () => _operate(x, 'pause'),
+            ),
+          if (_canOperate && x.status == 'paused') ...[
+            AppButton(
+              'Resume sending',
+              primary: true,
+              onPressed: () => _operate(x, 'resume'),
+            ),
+            const Text(
+              'Paused: nobody else receives it until you resume. Messages already sent stay sent.',
+              style: TextStyle(fontSize: 12.5),
+            ),
+          ],
+          if (x.status == 'scheduled' || (_canOperate && x.status == 'paused'))
+            AppButton(
+              x.status == 'paused'
+                  ? 'Cancel the rest'
+                  : 'Cancel scheduled broadcast',
               danger: true,
               onPressed: () => _cancel(x),
             ),
