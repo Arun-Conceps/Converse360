@@ -13,6 +13,7 @@ import {
   type CampaignPolicy,
 } from './dashboard-broadcast.service';
 import { recordAccountAudit } from '../../account/account-audit.util';
+import { spendRefusal } from './campaign-preflight.util';
 
 /**
  * Campaign approval (migration 112, C2.0 handoff C03).
@@ -51,6 +52,13 @@ export class BroadcastApprovalService {
       approval_mode: policy.mode,
       approval_above_recipients: policy.approvalAboveRecipients,
       max_recipients: policy.maxRecipients,
+      message_rate_minor:
+        policy.messageRateMinor == null
+          ? null
+          : BigInt(policy.messageRateMinor),
+      rate_currency: policy.rateCurrency,
+      max_spend_minor:
+        policy.maxSpendMinor == null ? null : BigInt(policy.maxSpendMinor),
       updated_by: userId,
     };
     await this.prisma.campaign_policies.upsert({
@@ -64,7 +72,9 @@ export class BroadcastApprovalService {
       action: 'campaign_policy.updated',
       summary:
         `Approval: ${policy.mode}; approval above: ${policy.approvalAboveRecipients ?? 'none'}; ` +
-        `max per campaign: ${policy.maxRecipients ?? 'none'}`,
+        `max per campaign: ${policy.maxRecipients ?? 'none'}; ` +
+        `rate: ${policy.messageRateMinor ?? 'default'} ${policy.rateCurrency}; ` +
+        `max spend: ${policy.maxSpendMinor ?? 'none'}`,
       detail: { ...policy },
     });
     return policy;
@@ -84,6 +94,11 @@ export class BroadcastApprovalService {
         scheduled_at: true,
         created_at: true,
         user_id: true,
+        objective: true,
+        estimated_cost_minor: true,
+        cost_currency: true,
+        spend_cap_minor: true,
+        requested_approver_id: true,
       },
     });
     const people = await this.prisma.profile.findMany({
@@ -95,6 +110,11 @@ export class BroadcastApprovalService {
     );
     return rows.map((r) => ({
       ...r,
+      // BigInt does not survive JSON.stringify.
+      estimated_cost_minor:
+        r.estimated_cost_minor == null ? null : Number(r.estimated_cost_minor),
+      spend_cap_minor:
+        r.spend_cap_minor == null ? null : Number(r.spend_cap_minor),
       submitted_by_name: nameOf.get(r.user_id) ?? 'Teammate',
     }));
   }
@@ -138,6 +158,11 @@ export class BroadcastApprovalService {
         user_id: true,
         scheduled_at: true,
         total_recipients: true,
+        template_name: true,
+        template_language: true,
+        estimated_cost_minor: true,
+        cost_currency: true,
+        spend_cap_minor: true,
       },
     });
     if (!b) throw new NotFoundException({ error: 'Broadcast not found.' });
@@ -161,6 +186,28 @@ export class BroadcastApprovalService {
         error:
           'Separation of duties is on: another admin has to approve a campaign you created.',
       });
+    }
+
+    // The template and the spend ceiling may also have moved: a template
+    // Meta paused overnight, or an admin who lowered the limit.
+    const templateProblem = await this.broadcasts.templateProblem(
+      accountId,
+      b.template_name,
+      b.template_language,
+    );
+    if (templateProblem) {
+      throw new ConflictException({ error: templateProblem });
+    }
+    if (b.estimated_cost_minor != null) {
+      const policy = await this.getPolicy(accountId);
+      const overSpend = spendRefusal({
+        estimateMinor: Number(b.estimated_cost_minor),
+        currency: b.cost_currency || policy.rateCurrency,
+        spendCapMinor:
+          b.spend_cap_minor == null ? null : Number(b.spend_cap_minor),
+        maxSpendMinor: policy.maxSpendMinor,
+      });
+      if (overSpend) throw new ConflictException({ error: overSpend });
     }
 
     // The plan may have moved while it waited: check both quotas again.
@@ -234,6 +281,75 @@ export class BroadcastApprovalService {
         decision: 'rejected',
         actor_user_id: actorUserId,
         reason: reason?.trim().slice(0, 500) || null,
+      },
+    });
+  }
+
+  /**
+   * Pause a campaign that is queued or sending (migration 115).
+   *
+   * Recipient jobs check the broadcast's status before every send and
+   * skip unless it is 'queued' or 'sending', so after this UPDATE nothing
+   * new goes out. Messages already handed to Meta in that instant cannot
+   * be recalled — at most one per worker slot. Pending recipients stay
+   * 'pending', which is exactly what resume continues from.
+   */
+  async pause(accountId: string, actorUserId: string, id: string) {
+    const moved = await this.prisma.broadcasts.updateMany({
+      where: {
+        id,
+        account_id: accountId,
+        status: { in: ['queued', 'sending'] },
+      },
+      data: { status: 'paused', paused_at: new Date(), updated_at: new Date() },
+    });
+    if (moved.count !== 1) {
+      await this.assertExists(accountId, id);
+      throw new ConflictException({
+        error: 'Only a campaign that is sending can be paused.',
+      });
+    }
+    await this.log(accountId, id, 'paused', actorUserId);
+  }
+
+  /** Continue a paused campaign from the recipients still pending. */
+  async resume(accountId: string, actorUserId: string, id: string) {
+    const moved = await this.prisma.broadcasts.updateMany({
+      where: { id, account_id: accountId, status: 'paused' },
+      // 'sending', not 'queued': the orchestrator accepts both and does
+      // not walk a resumed broadcast backwards.
+      data: { status: 'sending', paused_at: null, updated_at: new Date() },
+    });
+    if (moved.count !== 1) {
+      await this.assertExists(accountId, id);
+      throw new ConflictException({ error: 'This campaign is not paused.' });
+    }
+    await this.log(accountId, id, 'resumed', actorUserId);
+    // The orchestrator re-reads pending recipients; if none are left it
+    // finalises the broadcast itself.
+    await this.queue.enqueueBroadcast(id);
+  }
+
+  private async assertExists(accountId: string, id: string) {
+    const b = await this.prisma.broadcasts.findFirst({
+      where: { id, account_id: accountId },
+      select: { id: true },
+    });
+    if (!b) throw new NotFoundException({ error: 'Broadcast not found.' });
+  }
+
+  private async log(
+    accountId: string,
+    broadcastId: string,
+    decision: 'paused' | 'resumed',
+    actorUserId: string,
+  ) {
+    await this.prisma.broadcast_approvals.create({
+      data: {
+        account_id: accountId,
+        broadcast_id: broadcastId,
+        decision,
+        actor_user_id: actorUserId,
       },
     });
   }

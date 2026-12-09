@@ -198,7 +198,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
             children: [
               _stagger(
                 0.30,
-                const Text('Welcome back',
+                Text('Welcome back',
                     style: TextStyle(
                         fontSize: 28,
                         height: 1.15,
@@ -209,7 +209,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
               const SizedBox(height: 6),
               _stagger(
                 0.36,
-                const Text('Sign in to your team inbox, contacts and deals.',
+                Text('Sign in to your team inbox, contacts and deals.',
                     style: TextStyle(fontSize: 14.5, height: 1.4, color: C.muted)),
               ),
               const SizedBox(height: 22),
@@ -284,11 +284,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             spacing: 10,
                             children: [
-                              const Icon(Icons.error_outline_rounded,
+                              Icon(Icons.error_outline_rounded,
                                   size: 18, color: C.bad),
                               Expanded(
                                 child: Text(_error!,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: C.bad, fontSize: 13.5)),
                               ),
                             ],
@@ -306,7 +306,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
               ),
               _stagger(
                 0.68,
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(8, 16, 8, 6),
                   child: Text(
                     'Same login as the web app. Plans and billing are managed on the web.',
@@ -430,7 +430,7 @@ class _ChatPreview extends StatelessWidget {
                     bottomLeft: Radius.circular(4),
                   ),
                 ),
-                child: const Text('Hi! Is my order on the way? 📦',
+                child: Text('Hi! Is my order on the way? 📦',
                     style: TextStyle(fontSize: 14, color: C.fg)),
               ),
             ),

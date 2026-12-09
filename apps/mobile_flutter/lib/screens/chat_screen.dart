@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/inbox_logic.dart';
+import '../state/drafts.dart';
 import '../core/media_send.dart';
 import '../core/mentions.dart';
 import '../core/models.dart';
@@ -18,6 +19,7 @@ import '../state/auth.dart';
 import '../state/data_ops.dart';
 import '../state/data.dart';
 import '../state/data_more.dart';
+import '../state/data_c2.dart';
 import '../ui/widgets.dart';
 
 const _noteBg = Color(0xFFFBEFC9);
@@ -70,8 +72,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   String get _id => widget.conversationId;
 
+  /// Unsent text survives leaving the chat, losing signal or the app
+  /// being killed (A02). It only ever refills the box; nothing is sent.
+  DraftSaver? _drafts;
+
+  @override
+  void initState() {
+    super.initState();
+    final accountId = ref.read(accountIdProvider);
+    if (accountId != null) {
+      _drafts = DraftSaver(accountId, _id);
+      loadDraft(accountId, _id).then((d) {
+        if (!mounted || d == null || _text.text.isNotEmpty) return;
+        _text.value = TextEditingValue(
+          text: d,
+          selection: TextSelection.collapsed(offset: d.length),
+        );
+        _toast('Restored your unsent draft');
+      });
+    }
+    _text.addListener(_onTextChanged);
+  }
+
+  void _onTextChanged() => _drafts?.changed(_text.text);
+
   @override
   void dispose() {
+    _text.removeListener(_onTextChanged);
+    _drafts?.flush();
     _text.dispose();
     super.dispose();
   }
@@ -201,6 +229,116 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       _toast(status == 'closed' ? 'Marked resolved' : 'Reopened');
     } catch (e) {
       _toast('Could not change the status');
+    }
+  }
+
+  Future<void> _pickPriority(String current) async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Priority',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          for (final p in priorities.reversed)
+            ListTile(
+              leading: Icon(
+                  p == current ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: C.accent),
+              title: Text(priorityLabel(p)),
+              subtitle: p == 'urgent'
+                  ? const Text("Pinned to the top of everyone's inbox")
+                  : null,
+              onTap: () => Navigator.pop(c, p),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (chosen == null || chosen == current) return;
+    final accountId = ref.read(accountIdProvider);
+    if (accountId == null) return;
+    try {
+      await setConversationPriority(accountId, _id, chosen);
+      ref.invalidate(conversationProvider(_id));
+      ref.invalidate(conversationsProvider);
+      _toast('Priority: ${priorityLabel(chosen)}');
+    } catch (e) {
+      _toast('Could not change the priority');
+    }
+  }
+
+  /// Migration 117: hand the chat to another team. For someone whose inbox
+  /// is scoped, the chat may leave their view, so the screen closes.
+  Future<void> _pickDepartment(String? current) async {
+    final List<Department> depts;
+    try {
+      depts = await ref.read(departmentsProvider.future);
+    } catch (_) {
+      _toast('Could not load departments');
+      return;
+    }
+    if (!mounted) return;
+    if (depts.isEmpty) {
+      _toast('No departments yet. An admin can add them under Team & access.');
+      return;
+    }
+    const shared = '__shared__';
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Move to department',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            ListTile(
+              leading: Icon(
+                  current == null ? Icons.radio_button_checked : Icons.radio_button_off,
+                  color: C.accent),
+              title: const Text('Shared queue'),
+              subtitle: const Text('Visible to every department'),
+              onTap: () => Navigator.pop(c, shared),
+            ),
+            for (final d in depts)
+              ListTile(
+                leading: Icon(
+                    d.id == current ? Icons.radio_button_checked : Icons.radio_button_off,
+                    color: C.accent),
+                title: Text(d.name),
+                onTap: () => Navigator.pop(c, d.id),
+              ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    final target = chosen == shared ? null : chosen;
+    if (target == current) return;
+    final accountId = ref.read(accountIdProvider);
+    if (accountId == null) return;
+    try {
+      await setConversationDepartment(accountId, _id, target);
+      ref.invalidate(conversationsProvider);
+      ref.invalidate(departmentsProvider);
+      final name = target == null
+          ? 'the shared queue'
+          : depts.firstWhere((d) => d.id == target).name;
+      final role = ref.read(authProvider).workspace?.role;
+      if (role == 'owner' || role == 'admin') {
+        ref.invalidate(conversationProvider(_id));
+        _toast('Moved to $name');
+      } else if (mounted) {
+        _toast('Moved to $name');
+        Navigator.of(context).maybePop();
+      }
+    } catch (e) {
+      _toast('Could not move the conversation');
     }
   }
 
@@ -337,8 +475,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             icon: const Icon(Icons.chevron_left, size: 28),
             onPressed: () => context.canPop() ? context.pop() : context.go('/inbox')),
         titleSpacing: 0,
-        title: Row(spacing: 10, children: [
-          AppAvatar(name, size: 34),
+        // Tap the person to see who they are (contact details).
+        title: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: c?.contact == null
+              ? null
+              : () => context.push('/contact/${c!.contact!.id}'),
+          child: Row(spacing: 10, children: [
+          AppAvatar(name, size: 38, channel: c?.channel),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name,
@@ -348,14 +492,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               Text(
                   c == null
                       ? ''
-                      : (c.assignedAgentId == null
-                          ? 'Unassigned'
-                          : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'),
-                  style: const TextStyle(
+                      : '${channelName(c.channel)} · ${c.assignedAgentId == null ? 'Unassigned' : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'}',
+                  style: TextStyle(
                       fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
             ]),
           ),
         ]),
+        ),
         actions: [
           Pill(c?.isClosed == true ? 'Closed' : 'Open',
               tone: c?.isClosed == true ? PillTone.plain : PillTone.ok),
@@ -376,6 +519,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     _aiDraft();
                   case 'csat':
                     _askRating();
+                  case 'priority':
+                    _pickPriority(c.priority);
+                  case 'department':
+                    _pickDepartment(c.departmentId);
                 }
               },
               itemBuilder: (_) => [
@@ -383,6 +530,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 const PopupMenuItem(value: 'me', child: Text('Assign to me')),
                 const PopupMenuItem(value: 'pick', child: Text('Assign to…')),
                 const PopupMenuItem(value: 'none', child: Text('Unassign')),
+                PopupMenuItem(
+                    value: 'priority',
+                    child: Text('Priority: ${priorityLabel(c.priority)}')),
+                const PopupMenuItem(
+                    value: 'department', child: Text('Move to department…')),
                 const PopupMenuDivider(),
                 PopupMenuItem(
                     value: 'ai',
@@ -465,7 +617,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
             child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(_error!, style: const TextStyle(color: C.bad))),
+                child: Text(_error!, style: TextStyle(color: C.bad))),
           ),
         if (!canWrite)
           const BannerStrip('You have read-only access in this workspace.')
@@ -532,10 +684,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(22),
-                            borderSide: const BorderSide(color: C.line)),
+                            borderSide: BorderSide(color: C.line)),
                         enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(22),
-                            borderSide: const BorderSide(color: C.line)),
+                            borderSide: BorderSide(color: C.line)),
                       ),
                     ),
                   ),
@@ -568,7 +720,7 @@ class _Suggestions extends StatelessWidget {
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
             color: C.surface, border: Border(top: BorderSide(color: C.line))),
         child: Column(mainAxisSize: MainAxisSize.min, children: children),
       );
@@ -600,8 +752,9 @@ class _Bubble extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     child: Image.network(m.mediaUrl!,
                         width: 220,
+                        semanticLabel: 'Image sent in the chat',
                         fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Text('Image unavailable',
+                        errorBuilder: (_, _, _) => Text('Image unavailable',
                             style: TextStyle(color: C.muted))),
                   ),
                 )
@@ -612,9 +765,9 @@ class _Bubble extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
-                      const Icon(Icons.attach_file, size: 16, color: C.accent),
+                      Icon(Icons.attach_file, size: 16, color: C.accent),
                       Text('Open ${m.contentType}',
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: C.accent, decoration: TextDecoration.underline)),
                     ]),
                   ),

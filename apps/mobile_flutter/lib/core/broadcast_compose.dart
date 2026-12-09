@@ -141,6 +141,9 @@ Map<String, dynamic> buildBroadcastBody({
   required AudiencePick audience,
   required Map<String, VarFill> fills,
   DateTime? scheduledAt,
+  Objective? objective,
+  int? spendCapMinor,
+  String? approverId,
 }) {
   final keys = templateVariableKeys(template.body);
   return {
@@ -150,7 +153,136 @@ Map<String, dynamic> buildBroadcastBody({
     'audience': audience.toJson(),
     'variables': {for (final k in keys) k: fills[k]!.toJson()},
     if (scheduledAt != null) 'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+    if (objective != null) 'objective': objective.wire,
+    'spend_cap_minor': ?spendCapMinor,
+    'approver_id': ?approverId,
   };
+}
+
+/// Step 1 of the wizard (C02). Wire values match migration 115's CHECK.
+enum Objective {
+  promotion('promotion', 'Promotion', 'Offer, sale or new product'),
+  announcement('announcement', 'Announcement', 'News or an update'),
+  reminder('reminder', 'Reminder', 'Appointment, payment or event'),
+  reEngagement('re_engagement', 'Re-engagement', 'Win back quiet customers'),
+  other('other', 'Other', 'Anything else');
+
+  const Objective(this.wire, this.label, this.hint);
+  final String wire, label, hint;
+
+  static Objective? fromWire(String? w) {
+    for (final o in values) {
+      if (o.wire == w) return o;
+    }
+    return null;
+  }
+}
+
+/// "1,500" or "1500.50" → minor units (150050). null when empty; throws
+/// [FormatException] on anything else, so the field can say what is wrong.
+int? parseMoneyToMinor(String raw) {
+  final t = raw.replaceAll(',', '').trim();
+  if (t.isEmpty) return null;
+  if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(t)) {
+    throw const FormatException('Enter an amount like 1500 or 1500.50');
+  }
+  final parts = t.split('.');
+  final whole = int.parse(parts[0]);
+  final frac = parts.length > 1 ? int.parse(parts[1].padRight(2, '0')) : 0;
+  final minor = whole * 100 + frac;
+  if (minor < 1) throw const FormatException('The cap must be more than zero');
+  return minor;
+}
+
+String formatMinor(int minor, String currency) {
+  final symbol = currency == 'INR' ? '₹' : '$currency ';
+  final whole = minor ~/ 100;
+  final frac = (minor % 100).toString().padLeft(2, '0');
+  final grouped = whole.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return '$symbol$grouped.$frac';
+}
+
+/// POST /whatsapp/broadcasts/preflight — the server's own count and
+/// estimate, so what the wizard shows is what will be charged.
+class Preflight {
+  const Preflight({
+    required this.matched,
+    required this.excludedNoPhone,
+    required this.excludedOptedOut,
+    required this.duplicatesRemoved,
+    required this.eligible,
+    required this.rateMinor,
+    required this.currency,
+    required this.estimatedCostMinor,
+    this.spendRefusal,
+    this.maxRecipients,
+    this.overMaxRecipients = false,
+    this.needsApproval = false,
+    this.templateProblem,
+    this.senderPhoneId,
+    this.senderStatus,
+    this.senderQuality,
+    this.senderTier,
+  });
+
+  final int matched, excludedNoPhone, excludedOptedOut, duplicatesRemoved;
+  final int eligible, rateMinor, estimatedCostMinor;
+  final String currency;
+  final String? spendRefusal, templateProblem;
+  final int? maxRecipients;
+  final bool overMaxRecipients, needsApproval;
+  final String? senderPhoneId, senderStatus, senderQuality, senderTier;
+
+  bool get hasSender => senderPhoneId != null;
+
+  /// Everything that would make the server refuse the submission.
+  List<String> get blockers => [
+    if (!hasSender) 'WhatsApp is not connected for this workspace.',
+    if (eligible == 0) 'Nobody in this audience can receive the message.',
+    if (overMaxRecipients)
+      'Above your workspace limit of $maxRecipients recipients per campaign.',
+    ?templateProblem,
+    ?spendRefusal,
+  ];
+
+  static int _i(Object? v) => v is num ? v.toInt() : 0;
+
+  factory Preflight.fromJson(Map<String, dynamic> j) {
+    final s = j['sender'];
+    final sender = s is Map ? s : const {};
+    return Preflight(
+      matched: _i(j['matched']),
+      excludedNoPhone: _i(j['excluded_no_phone']),
+      excludedOptedOut: _i(j['excluded_opted_out']),
+      duplicatesRemoved: _i(j['duplicates_removed']),
+      eligible: _i(j['eligible']),
+      rateMinor: _i(j['rate_minor']),
+      currency: (j['currency'] as String?) ?? 'INR',
+      estimatedCostMinor: _i(j['estimated_cost_minor']),
+      spendRefusal: j['spend_refusal'] as String?,
+      maxRecipients: (j['max_recipients'] as num?)?.toInt(),
+      overMaxRecipients: j['over_max_recipients'] == true,
+      needsApproval: j['needs_approval'] == true,
+      templateProblem: j['template_problem'] as String?,
+      senderPhoneId: sender['phone_number_id'] as String?,
+      senderStatus: sender['status'] as String?,
+      senderQuality: sender['quality_rating'] as String?,
+      senderTier: sender['messaging_limit_tier'] as String?,
+    );
+  }
+}
+
+class Approver {
+  const Approver(this.userId, this.name, this.role);
+  final String userId, name, role;
+  factory Approver.fromJson(Map<String, dynamic> j) => Approver(
+    j['user_id'] as String,
+    (j['name'] as String?) ?? 'Teammate',
+    (j['role'] as String?) ?? '',
+  );
 }
 
 /// The template body with each placeholder replaced by a readable stand-in,

@@ -19,7 +19,7 @@ import 'c2/tasks_screen.dart';
 
 /// Everything the dashboard sections read, so pull-to-refresh renews them.
 void refreshHomeInsights(WidgetRef ref) {
-  ref.invalidate(analyticsProvider(Period.week));
+  ref.invalidate(analyticsProvider(Period.week.span()));
   ref.invalidate(broadcastsProvider);
   ref.invalidate(teamProvider);
   ref.invalidate(creditsProvider);
@@ -86,7 +86,7 @@ class HomeFollowUps extends ConsumerWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: C.muted),
+              Icon(Icons.chevron_right, color: C.muted),
             ]),
           ),
         ),
@@ -212,7 +212,7 @@ class _ThisWeek extends ConsumerWidget {
   const _ThisWeek();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final week = ref.watch(analyticsProvider(Period.week));
+    final week = ref.watch(analyticsProvider(Period.week.span()));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionLabel('This week',
           trailing: TextButton(
@@ -220,7 +220,7 @@ class _ThisWeek extends ConsumerWidget {
               child: const Text('Analytics'))),
       AsyncSection(
         week,
-        onRetry: () => ref.invalidate(analyticsProvider(Period.week)),
+        onRetry: () => ref.invalidate(analyticsProvider(Period.week.span())),
         data: (s) => SoftCard(
           child: Column(children: [
             Row(children: [
@@ -286,7 +286,7 @@ class _Figure extends StatelessWidget {
           Text(value,
               style:
                   const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-          Text(label, style: const TextStyle(fontSize: 12, color: C.muted)),
+          Text(label, style: TextStyle(fontSize: 12, color: C.muted)),
         ]),
       );
 }
@@ -361,7 +361,7 @@ class _CampaignCard extends StatelessWidget {
                               fontSize: 15, fontWeight: FontWeight.w700)),
                       Text('${fmtInt(b.total)} recipients',
                           style:
-                              const TextStyle(fontSize: 12, color: C.muted)),
+                              TextStyle(fontSize: 12, color: C.muted)),
                     ]),
               ),
               StatusChip(b.status),

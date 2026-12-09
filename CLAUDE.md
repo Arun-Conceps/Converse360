@@ -45,9 +45,15 @@ turbo.json             Tasks: build, dev, lint, test, typecheck, generate.
 | Format                                | `npm run format` (prettier)                                       |
 | API only                              | `cd apps/api && npm run dev` (nest watch)                         |
 | API tests                             | `cd apps/api && npm test` (**vitest**)                            |
+| OpenAPI spec                          | `cd apps/api && npm run openapi` → `docs/openapi.json`            |
 | Prisma                                | `npm run db:generate` \| `db:migrate` \| `db:push` \| `db:studio` |
 | Web only                              | `cd apps/web && npm run dev`                                      |
 | Admin panel only                      | `npm run dev --workspace=admin-panel`                             |
+
+⚠️ On Windows, run the API tests from a shell whose working directory has an
+UPPERCASE drive letter (`C:\...`). From `c:\...` vitest loads two copies of
+itself and every file fails with "failed to find the current suite" or
+"reading 'config'" — nothing to do with the tests.
 
 Both apps test with **vitest** (not Jest). API lint = eslint + prettier; web lint = `eslint`.
 
@@ -88,7 +94,7 @@ Internal operations: client directory + Customer 360, health/incidents, support 
 - **Auth:** staff accounts (scrypt, `session_version` revocation) plus the env `ADMIN_USERNAME`/`ADMIN_PASSWORD` as a **break-glass Super Admin** with no row. ⚠️ `lib/staff/roles.ts` is the ONE permission table; nav, every page (`requireCapability`) and every Server Action (`authorizeAction`) read it. `proxy.ts` is only an optimistic redirect.
 - ⚠️ **Health is graded from stored evidence, and Unknown is never Healthy** (`lib/health/rules.ts`, pure, pinned by tests). The panel holds no customer token and never calls Meta; staleness of what the API's jobs wrote is how a dead job shows up. No health query selects a secret column. Webhook `failure_count` is NOT maintained by the API — only successes are visible.
 - **`getRoster()` (`lib/queries/roster.ts`) is the one memoised read** of every workspace with health + lifecycle; directory, overview, portfolio, onboarding and incidents share it so one client cannot be critical on one screen and healthy on the next. Lifecycle is derived; an operator pin is a classification, never an enforcement.
-- ⚠️ **The AI catalog (`ai_model_catalog`) is not read by the agent runtime yet** — editing it changes no live traffic. The page says so.
+- ⚠️ **The AI catalog (`ai_model_catalog`) is not read by the agent runtime yet** — editing it changes no live traffic. The page says so. Customers see it through `GET /ai/catalog` (`ai/catalog/`), a projection that never selects provider/model/fallback/notes — the aliases exist so the backing model is ours to move. Its `runtime_note` repeats that the runtime ignores it.
 - ⚠️ **Money is derived, not recorded.** There is no payments/invoices table — `user_subscriptions` has no amount column and no history. Every figure is `plan price × subscription`, so MRR/ARR are exact for _today_ and historical revenue is unrecoverable. The reasoning lives in `lib/queries/sql.ts`; read it before adding a revenue figure.
 - **AI credits are the one exception**: `ai_credit_orders.amount_minor` is what Razorpay charged. ⚠️ Those columns are **BIGINT minor units** while `subscription_plans.price_*` are major-unit decimals — `minorToMajor()` in `lib/format.ts` is the only conversion. Never sum one into MRR.
 - ⚠️ **Manual credit adjustment goes through `admin_adjust_ai_credits`** (migration 073) — never a Prisma update on `balance`. `ADMIN_MAX_CREDIT_ADJUSTMENT` is the server-side ceiling.
@@ -1011,6 +1017,53 @@ API-only, account-scoped by hand (Prisma bypasses RLS).
   on the web too. `GET /account/my-access` tells the phone which views and
   actions to offer; the mobile router's `guardFor` and tabs mirror it, but
   the broadcast routes enforce it (`missing_capability`).
+- **Campaign preflight, spend cap and pause (115).** The mobile wizard is
+  five steps and reads every number from `POST /whatsapp/broadcasts/preflight`,
+  which resolves the audience exactly as submit does (opt-outs, phoneless
+  contacts and **duplicate phone numbers** removed — `dedupeByPhone` now runs
+  on every send too). ⚠️ The cost is an **estimate**: Meta bills the
+  customer directly; we multiply eligible recipients by
+  `campaign_policies.message_rate_minor` (NULL = `DEFAULT_MESSAGE_RATE_MINOR`,
+  confirm against Meta's rate card). Refused when above the author's
+  `spend_cap_minor` or the workspace `max_spend_minor`, and a template we hold
+  a row for must be `APPROVED` — both re-checked at approval because either
+  can move while a campaign waits. `paused` is invisible to every sender by
+  construction (recipient jobs only send while `queued`/`sending`; recovery
+  and finalise select those two); resume sets `sending` and re-runs the
+  orchestrator on the still-`pending` recipients. Pause/resume are logged in
+  `broadcast_approvals`. Pure maths in `campaign-preflight.util.ts`, pinned.
+- **Conversation priority (116)** — `low | normal | high | urgent`, NOT NULL
+  default `normal`, written under the same UPDATE policy as status. The app
+  pins open urgent threads; it never reorders the rest.
+- **Departments and inbox scope (117).** `departments` per workspace;
+  `account_members.department_id` + `inbox_scope` (`all` default |
+  `department` | `assigned`); `conversations.department_id` (NULL = the
+  shared queue every department sees). ⚠️ Enforced by RLS: the SELECT policy
+  on `conversations` calls `can_see_conversation()`, and because the
+  `messages`/`message_reactions` policies read `conversations` in a
+  subquery, a hidden chat's messages are hidden too. Owners/admins always
+  see everything; an assigned chat is always visible to its assignee. The
+  UPDATE policy's `WITH CHECK` is plain agent membership so an agent can
+  move a chat OUT of their own view (a transfer). ⚠️ Prisma bypasses RLS,
+  so every API send/draft/react path calls `assertConversationVisible`
+  (`common/conversations/conversation-access.util.ts`, 404 not 403), whose
+  `canSeeConversation` is a MIRROR of the SQL function, pinned by a table
+  test. Change one, change both. Routes: `account/departments` CRUD (admin,
+  audited) and `PUT account/members/:id/scope`.
+- **Payment history (118).** `billing_payments` is a RECEIPT of money that
+  arrived for a plan, written by all four "money arrived ⇒ active" paths
+  (confirm-payment, the Razorpay order webhook, autopay
+  `subscription.charged`, Stripe `checkout.session.completed`) through
+  `recordBillingPayment`, which **never throws** and is idempotent on
+  `(gateway, gateway_payment_id)`, since the callback and the webhook both
+  report one payment. It decides nothing: `user_subscriptions` is still the
+  authority, and the table starts empty (earlier payments are not
+  recoverable). `GET /subscription/payments` (admin+) merges it with
+  credited `ai_credit_orders`. RLS on, zero policies. These are receipts,
+  not GST invoices. ⚠️ The admin panel's "money is derived" rule still
+  holds for MRR; this table is history, not a revenue source of truth.
+- **Endpoint map:** `docs/mobile-api-map.md` reconciles the handoff's proposed
+  `/api/v1` routes with what exists. There is no mobile BFF on purpose.
 
 ## Queues (`apps/api/src/queue`, BullMQ + Redis)
 

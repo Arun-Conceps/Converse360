@@ -20,6 +20,7 @@ const _filterLabel = {
   InboxFilter.unassigned: 'Unassigned',
   InboxFilter.all: 'All',
   InboxFilter.unread: 'Unread',
+  InboxFilter.priority: 'Priority',
 };
 
 class InboxScreen extends ConsumerStatefulWidget {
@@ -43,7 +44,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           const Text('Inbox'),
           if (auth.workspace != null)
             Text(auth.workspace!.name,
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
         ]),
         actions: bellActions,
@@ -51,7 +52,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       body: Column(children: [
         SearchField(
             hint: 'Search chats', onChanged: (v) => setState(() => _q = v)),
-        Container(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
           child: Row(spacing: 6, children: [
             for (final f in InboxFilter.values)
@@ -60,12 +62,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 selected: _filter == f,
                 onSelected: (_) => setState(() => _filter = f),
                 selectedColor: C.accent,
-                backgroundColor: Colors.white,
+                backgroundColor: C.surface,
                 labelStyle: TextStyle(
                     fontSize: 12.5,
                     color: _filter == f ? Colors.white : C.muted),
                 showCheckmark: false,
-                shape: const StadiumBorder(side: BorderSide(color: C.line)),
+                shape: StadiumBorder(side: BorderSide(color: C.line)),
               ),
           ]),
         ),
@@ -76,14 +78,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             error: (e, _) => EmptyState('Could not load chats', hint: '$e'),
             data: (all) {
               final needle = _q.trim().toLowerCase();
-              final rows = all
+              final rows = pinUrgent(all
                   .where((c) =>
                       matchesFilter(c, _filter, auth.userId ?? '') &&
                       (needle.isEmpty ||
                           '${contactName(c.contact)} ${c.lastMessageText ?? ''}'
                               .toLowerCase()
                               .contains(needle)))
-                  .toList();
+                  .toList());
               return RefreshIndicator(
                 onRefresh: () async => ref.refresh(conversationsProvider.future),
                 child: rows.isEmpty
@@ -120,7 +122,7 @@ class _ConversationTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: cardDecoration(radius: 18),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
-          AppAvatar(name),
+          AppAvatar(name, channel: c.channel),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
               Row(children: [
@@ -130,14 +132,14 @@ class _ConversationTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600))),
                 Text(relativeTime(c.lastMessageAt),
-                    style: const TextStyle(fontSize: 11.5, color: C.muted)),
+                    style: TextStyle(fontSize: 11.5, color: C.muted)),
               ]),
               Row(spacing: 8, children: [
                 Expanded(
                     child: Text(c.lastMessageText ?? 'No messages yet',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: C.muted, fontSize: 12.5))),
+                        style: TextStyle(color: C.muted, fontSize: 12.5))),
                 if (c.unreadCount > 0)
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -153,6 +155,9 @@ class _ConversationTile extends StatelessWidget {
               const SizedBox(height: 2),
               Wrap(spacing: 4, children: [
                 Pill(_channelLabel[c.channel]!),
+                if (isHighPriority(c.priority))
+                  Pill(priorityLabel(c.priority),
+                      tone: c.priority == 'urgent' ? PillTone.bad : PillTone.warn),
                 if (!isReplyWindowOpen(c)) const Pill('Window closed', tone: PillTone.warn),
                 if (c.isClosed) const Pill('Closed'),
               ]),

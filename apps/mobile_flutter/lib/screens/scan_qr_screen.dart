@@ -76,7 +76,7 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
         children: [
           Expanded(
             child: _done
-                ? const Center(
+                ? Center(
                     child: Icon(Icons.check_circle, color: C.accent, size: 96),
                   )
                 : MobileScanner(
@@ -101,7 +101,7 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
                   : (_message ??
                         'Open the web login page, choose "Sign in with phone", and point the camera at the code.'),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: C.muted),
+              style: TextStyle(color: C.muted),
             ),
           ),
         ],

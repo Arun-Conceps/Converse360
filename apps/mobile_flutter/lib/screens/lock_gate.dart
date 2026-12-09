@@ -59,7 +59,7 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
         child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, spacing: 20, children: [
             const BrandWordmark(width: 220),
-            const Icon(Icons.lock_outline, size: 34, color: C.muted),
+            Icon(Icons.lock_outline, size: 34, color: C.muted),
             const Text('Converse360 is locked',
                 style: TextStyle(fontWeight: FontWeight.w600)),
             SizedBox(

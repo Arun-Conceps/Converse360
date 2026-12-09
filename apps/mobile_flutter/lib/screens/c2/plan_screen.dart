@@ -58,7 +58,7 @@ class PlanScreen extends ConsumerWidget {
           onRetry: () => ref.invalidate(planInfoProvider),
           data: (p) => HeroCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Current subscription',
+              Text('Current subscription',
                   style: TextStyle(color: C.muted, fontSize: 12)),
               Headline(p.displayName ?? 'No plan yet'),
               const SizedBox(height: 12),
@@ -68,7 +68,7 @@ class PlanScreen extends ConsumerWidget {
                 if ((p.status == 'trial' || p.status == 'trialing') &&
                     p.trialEndsAt != null)
                   Text('Trial ends ${fmtDate(p.trialEndsAt)}',
-                      style: const TextStyle(color: C.muted, fontSize: 12)),
+                      style: TextStyle(color: C.muted, fontSize: 12)),
               ]),
               const Divider(height: 26),
               Text(
@@ -80,7 +80,7 @@ class PlanScreen extends ConsumerWidget {
                   if (p.priceMonthly != null && p.priceMonthly! > 0)
                     '₹${fmtInt(p.priceMonthly!)}/month',
                 ].join(' · '),
-                style: const TextStyle(color: C.muted, fontSize: 12),
+                style: TextStyle(color: C.muted, fontSize: 12),
               ),
               const SizedBox(height: 13),
               if (p.isOwner)
@@ -118,8 +118,14 @@ class PlanScreen extends ConsumerWidget {
             ),
           MenuRow(
             icon: Icons.receipt_long_outlined,
-            title: 'Invoices & full billing',
-            subtitle: 'Opens Settings → Plan & billing on the web',
+            title: 'Payment history',
+            subtitle: 'Receipts for plan payments and AI credits',
+            onTap: () => context.push('/billing/payments'),
+          ),
+          MenuRow(
+            icon: Icons.open_in_new,
+            title: 'Full billing on the web',
+            subtitle: 'Opens Settings → Plan & billing',
             onTap: () => openWeb('/settings?tab=pricing'),
           ),
         ]),
@@ -159,7 +165,7 @@ Future<void> showPlansSheet(BuildContext context, PlanInfo p) =>
                               ? 'unlimited seats'
                               : '${o.maxTeamMembers} seats',
                         ].join(' · '),
-                        style: const TextStyle(color: C.muted, fontSize: 12)),
+                        style: TextStyle(color: C.muted, fontSize: 12)),
                   ]),
                 ),
                 if (o.name == p.planName)

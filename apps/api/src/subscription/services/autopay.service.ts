@@ -1,3 +1,5 @@
+import { recordBillingPayment } from '../billing-payments.util';
+import { ownedAccountId } from '../owned-account.util';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import Razorpay from 'razorpay';
@@ -111,6 +113,7 @@ interface RzpPayment {
   order_id?: string | null;
   status: string;
   amount: number | string;
+  currency?: string;
 }
 
 function reject(
@@ -692,6 +695,40 @@ export class AutopayService {
         autopay_status: 'active',
       },
     });
+    if (result.count > 0) {
+      // A receipt only (migration 118). The period above is already
+      // written; nothing here may fail the webhook that paid for it.
+      try {
+        const [owned, plan] = await Promise.all([
+          ownedAccountId(this.prisma, userId),
+          this.prisma.subscription_plans.findUnique({
+            where: { id: map.plan_id },
+            select: { name: true },
+          }),
+        ]);
+        if (owned) {
+          await recordBillingPayment(this.prisma, {
+            accountId: owned,
+            payerUserId: userId,
+            gateway: 'razorpay',
+            paymentId: payment.id,
+            orderId: payment.order_id ?? null,
+            kind: 'renewal',
+            planId: map.plan_id,
+            planName: plan?.name ?? null,
+            billingCycle: map.billing_cycle,
+            amountMinor: payment.amount,
+            currency: payment.currency,
+            periodStart: new Date(sub.current_start * 1000),
+            periodEnd: new Date(sub.current_end * 1000),
+          });
+        }
+      } catch (err) {
+        this.logger.warn(
+          `[autopay] ${sub.id}: renewal applied, receipt not recorded: ${gatewayText(err)}`,
+        );
+      }
+    }
     return result.count > 0;
   }
 

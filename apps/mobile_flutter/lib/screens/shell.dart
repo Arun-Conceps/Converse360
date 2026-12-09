@@ -205,7 +205,7 @@ class FloatingNavBar extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5.5),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.96),
+            color: C.surface.withValues(alpha: 0.96),
             borderRadius: BorderRadius.circular(24.5),
           ),
           child: Row(
@@ -331,7 +331,7 @@ Future<bool> confirmExit(BuildContext context) async {
     context: context,
     builder: (ctx) => AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      icon: const Icon(Icons.logout_rounded, color: C.accent, size: 30),
+      icon: Icon(Icons.logout_rounded, color: C.accent, size: 30),
       title: const Text('Exit Converse360?'),
       content: const Text('Are you sure you want to exit the app?',
           textAlign: TextAlign.center),

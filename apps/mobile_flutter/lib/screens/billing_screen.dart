@@ -214,7 +214,7 @@ class _AutopayCard extends StatelessWidget {
             spacing: 12,
             children: [
               const IconTile(Icons.autorenew),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
@@ -248,13 +248,13 @@ class _AutopayCard extends StatelessWidget {
           ),
           if (s.status == 'halted') BannerStrip(s.summary) else Text(
             s.summary,
-            style: const TextStyle(color: C.muted, fontSize: 13),
+            style: TextStyle(color: C.muted, fontSize: 13),
           ),
           if (awaitingBrowser && s.status == 'pending')
             Row(
               spacing: 8,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Finished in the browser? It can take a few seconds to show here.',
                     style: TextStyle(color: C.muted, fontSize: 12.5),
@@ -285,7 +285,7 @@ class _Line extends StatelessWidget {
   Widget build(BuildContext context) => Row(
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(color: C.muted, fontSize: 13)),
+            child: Text(label, style: TextStyle(color: C.muted, fontSize: 13)),
           ),
           Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
         ],

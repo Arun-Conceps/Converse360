@@ -109,7 +109,7 @@ class _TaskList extends StatelessWidget {
         for (final c in items)
           MenuRow(
             icon: Icons.chat,
-            leading: AppAvatar(contactName(c.contact)),
+            leading: AppAvatar(contactName(c.contact), channel: c.channel),
             title: contactName(c.contact),
             subtitle: [
               if (windowLeft(c, now) case final l?)
@@ -121,7 +121,7 @@ class _TaskList extends StatelessWidget {
                 : (c.unreadCount > 0
                     ? Pill('${c.unreadCount}', tone: PillTone.ok)
                     : Text(relativeTime(c.lastMessageAt),
-                        style: const TextStyle(color: C.muted, fontSize: 12))),
+                        style: TextStyle(color: C.muted, fontSize: 12))),
             onTap: () => context.push('/chat/${c.id}'),
           ),
       ]);

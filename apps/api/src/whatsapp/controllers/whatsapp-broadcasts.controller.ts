@@ -11,6 +11,7 @@ import {
   Logger,
   Put,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { RequiresEntitlement } from '../../subscription/guards/entitlement.guard';
@@ -36,13 +37,26 @@ import type {
   CampaignPolicy,
 } from '../services/dashboard-broadcast.service';
 
+import {
+  DEFAULT_MESSAGE_RATE_MINOR,
+  OBJECTIVES,
+  cleanMinor,
+  cleanObjective,
+} from '../services/campaign-preflight.util';
+
 const APPROVAL_MODES: ApprovalMode[] = ['off', 'agents', 'everyone'];
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function policyJson(p: CampaignPolicy) {
   return {
     approval_mode: p.mode,
     approval_above_recipients: p.approvalAboveRecipients,
     max_recipients: p.maxRecipients,
+    message_rate_minor: p.messageRateMinor ?? DEFAULT_MESSAGE_RATE_MINOR,
+    message_rate_is_default: p.messageRateMinor == null,
+    rate_currency: p.rateCurrency,
+    max_spend_minor: p.maxSpendMinor,
   };
 }
 
@@ -122,6 +136,9 @@ export class WhatsappBroadcastsController {
       approval_mode?: string;
       approval_above_recipients?: unknown;
       max_recipients?: unknown;
+      message_rate_minor?: unknown;
+      rate_currency?: unknown;
+      max_spend_minor?: unknown;
     },
     @Res() res: Response,
   ) {
@@ -148,6 +165,27 @@ export class WhatsappBroadcastsController {
         error: 'Limits must be whole numbers of at least 1, or empty.',
       });
     }
+    const money = (v: unknown, keep: number | null) =>
+      v === undefined ? keep : cleanMinor(v);
+    const rate = money(body?.message_rate_minor, current.messageRateMinor);
+    const maxSpend = money(body?.max_spend_minor, current.maxSpendMinor);
+    if (rate === 'bad' || maxSpend === 'bad') {
+      return res.status(HttpStatus.BAD_REQUEST).json({
+        error:
+          'Amounts must be whole minor units (paise), at least 1, or empty.',
+      });
+    }
+    const currency =
+      body?.rate_currency === undefined
+        ? current.rateCurrency
+        : typeof body.rate_currency === 'string'
+          ? body.rate_currency.toUpperCase()
+          : '';
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      return res
+        .status(HttpStatus.BAD_REQUEST)
+        .json({ error: 'rate_currency must be a 3-letter currency code.' });
+    }
     const saved = await this.approvals.setPolicy(
       account.accountId,
       account.userId,
@@ -155,9 +193,23 @@ export class WhatsappBroadcastsController {
         mode,
         approvalAboveRecipients: above,
         maxRecipients: max,
+        messageRateMinor: rate,
+        rateCurrency: currency,
+        maxSpendMinor: maxSpend,
       },
     );
     return res.status(HttpStatus.OK).json(policyJson(saved));
+  }
+
+  /** GET /whatsapp/broadcast-approvals/approvers — who step 5 may ask. */
+  @Get('broadcast-approvals/approvers')
+  async approvers(@CurrentAccount() account: SupabaseAccountContext) {
+    return {
+      approvers: await this.broadcasts.approverCandidates(
+        account.accountId,
+        account.userId,
+      ),
+    };
   }
 
   /** GET /whatsapp/broadcast-approvals/pending — the approval queue. */
@@ -211,6 +263,66 @@ export class WhatsappBroadcastsController {
     return { id, status: 'rejected' };
   }
 
+  /**
+   * POST /whatsapp/broadcasts/preflight — the wizard's eligibility count,
+   * cost estimate and blockers, computed exactly as POST /broadcasts
+   * would and writing nothing.
+   */
+  @Post('broadcasts/preflight')
+  @RequireRole('agent')
+  async preflight(
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Body()
+    body: {
+      audience?: AudienceConfig;
+      template_name?: string;
+      template_language?: string;
+      spend_cap_minor?: unknown;
+    },
+  ) {
+    await this.assertCan('create', account);
+    const cap = cleanMinor(body?.spend_cap_minor);
+    if (cap === 'bad') {
+      throw new BadRequestException({
+        error: 'spend_cap_minor must be a whole number of minor units.',
+      });
+    }
+    const p = await this.broadcasts.preflight(
+      account.accountId,
+      account.userId,
+      {
+        audience: body?.audience,
+        templateName: body?.template_name ?? null,
+        templateLanguage: body?.template_language ?? null,
+        spendCapMinor: cap,
+        creatorRole: account.role,
+      },
+    );
+    return {
+      matched: p.matched,
+      excluded_no_phone: p.excludedNoPhone,
+      excluded_opted_out: p.excludedOptedOut,
+      duplicates_removed: p.duplicatesRemoved,
+      eligible: p.eligible,
+      rate_minor: p.rateMinor,
+      currency: p.currency,
+      estimated_cost_minor: p.estimatedCostMinor,
+      spend_refusal: p.spendRefusal,
+      max_recipients: p.maxRecipients,
+      over_max_recipients: p.overMaxRecipients,
+      needs_approval: p.needsApproval,
+      template_problem: p.templateProblem,
+      sender: p.sender
+        ? {
+            phone_number_id: p.sender.phoneNumberId,
+            status: p.sender.status,
+            quality_rating: p.sender.qualityRating,
+            messaging_limit_tier: p.sender.messagingLimitTier,
+          }
+        : null,
+    };
+  }
+
   @Post('broadcasts')
   @RequiresEntitlement('broadcasts')
   @RequireRole('agent')
@@ -234,10 +346,28 @@ export class WhatsappBroadcastsController {
       button_params?: Record<string, string>;
       /** ISO-8601 instant. Omit to send now. */
       scheduled_at?: string | null;
+      /** Migration 115 (all optional). */
+      objective?: unknown;
+      spend_cap_minor?: unknown;
+      approver_id?: unknown;
     },
     @Res() res: Response,
   ) {
     await this.assertCan('create', account);
+    const objective = cleanObjective(body?.objective);
+    const spendCap = cleanMinor(body?.spend_cap_minor);
+    if (objective === 'bad' || spendCap === 'bad') {
+      return res.status(HttpStatus.BAD_REQUEST).json({
+        error:
+          objective === 'bad'
+            ? `objective must be one of: ${OBJECTIVES.join(', ')}`
+            : 'spend_cap_minor must be a whole number of minor units.',
+      });
+    }
+    const approverId =
+      typeof body?.approver_id === 'string' && UUID_RE.test(body.approver_id)
+        ? body.approver_id
+        : null;
     const scheduledAt = body?.scheduled_at ? new Date(body.scheduled_at) : null;
     const { id, totalRecipients, status } =
       await this.broadcasts.createAndQueue(account.accountId, account.userId, {
@@ -252,6 +382,9 @@ export class WhatsappBroadcastsController {
         buttonParams: body?.button_params ?? null,
         scheduledAt,
         creatorRole: account.role,
+        objective,
+        spendCapMinor: spendCap,
+        requestedApproverId: approverId,
       });
 
     // 'queued' matches what was actually written: the recipients exist
@@ -291,10 +424,54 @@ export class WhatsappBroadcastsController {
           .json({ error: 'Broadcast not found.' });
       }
       return res.status(HttpStatus.CONFLICT).json({
-        error: 'Only a broadcast that has not started can be cancelled.',
+        error:
+          'Only a campaign that has not started, or is paused, can be cancelled. Pause a running one first.',
       });
     }
     return res.status(HttpStatus.OK).json({ id, status: 'cancelled' });
+  }
+
+  /** POST /whatsapp/broadcasts/:id/pause — stop sending; resumable. */
+  @Post('broadcasts/:id/pause')
+  @RequireRole('agent')
+  async pause(
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.assertCanOperate(account);
+    await this.approvals.pause(account.accountId, account.userId, id);
+    return { id, status: 'paused' };
+  }
+
+  /** POST /whatsapp/broadcasts/:id/resume — continue a paused campaign. */
+  @Post('broadcasts/:id/resume')
+  @RequireRole('agent')
+  async resume(
+    @CurrentAccount() account: SupabaseAccountContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.assertCanOperate(account);
+    await this.approvals.resume(account.accountId, account.userId, id);
+    return { id, status: 'sending' };
+  }
+
+  /** Pausing is an operator action: whoever may create OR approve. */
+  private async assertCanOperate(account: SupabaseAccountContext) {
+    const caps = await loadCapabilities(
+      this.prisma,
+      account.accountId,
+      account.userId,
+    );
+    if (
+      !canCreateCampaigns(account.role, caps) &&
+      !canApproveCampaigns(account.role, caps)
+    ) {
+      throw new ForbiddenException({
+        error:
+          'Pausing campaigns needs the Campaign Manager or approver permission.',
+        code: 'missing_capability',
+      });
+    }
   }
 
   @Get('broadcasts/:id')

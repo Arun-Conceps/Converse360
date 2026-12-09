@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'drafts.dart';
+
 import '../core/api.dart';
 import '../core/models.dart';
 
@@ -163,5 +165,10 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
-  Future<void> signOut() => _sb.auth.signOut();
+  /// Drafts go first: they are this person's unsent words and must not
+  /// greet whoever signs in next on a shared phone.
+  Future<void> signOut() async {
+    await clearAllDrafts();
+    await _sb.auth.signOut();
+  }
 }

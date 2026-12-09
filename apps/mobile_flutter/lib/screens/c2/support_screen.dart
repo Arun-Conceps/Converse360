@@ -12,7 +12,7 @@ import '../../ui/widgets.dart';
 import 'plan_screen.dart';
 
 const supportEmail = 'support@converse360.in';
-const appVersion = '1.3.0';
+const appVersion = '1.6.0';
 
 /// Expert support: a ticket filed here lands in the Converse360 support desk
 /// (the admin panel) with its response clock already running. Context sent
@@ -37,7 +37,7 @@ class SupportScreen extends ConsumerWidget {
       body: TabPage(
         onRefresh: () => ref.refresh(ticketsProvider.future),
         children: [
-          const HeroCard(
+          HeroCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Headline('Expert help,\nright where you are.'),
               SizedBox(height: 6),
@@ -305,7 +305,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                                 if (e.body != null && e.body!.isNotEmpty)
                                   Text(e.body!),
                                 Text(fmtDate(e.at),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: C.muted, fontSize: 11)),
                               ]),
                         ),

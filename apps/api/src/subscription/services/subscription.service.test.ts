@@ -196,7 +196,11 @@ describe('SubscriptionService', () => {
       // price-ascending sort would show the top tier before the entry
       // one. This is exactly what the DB returns today.
       prisma.subscription_plans.findMany.mockResolvedValueOnce([
-        planRow({ name: 'ENTERPRISE', display_name: 'Enterprise', price_monthly: 0 }),
+        planRow({
+          name: 'ENTERPRISE',
+          display_name: 'Enterprise',
+          price_monthly: 0,
+        }),
         planRow({ name: 'STARTER', price_monthly: 300 }),
         planRow({ name: 'GROWTH', display_name: 'Growth', price_monthly: 500 }),
       ]);

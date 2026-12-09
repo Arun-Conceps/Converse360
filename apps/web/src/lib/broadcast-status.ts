@@ -28,6 +28,19 @@ export const broadcastStatusConfig: Record<BroadcastStatus, StatusDisplay> = {
     label: "Draft",
     classes: "bg-slate-500/10 text-muted-foreground border-slate-500/20",
   },
+  // Migrations 112/115: approval and pause, set from the mobile app.
+  pending_approval: {
+    label: "Awaiting approval",
+    classes: "bg-blue-500/10 text-accent-blue border-blue-500/20",
+  },
+  rejected: {
+    label: "Rejected",
+    classes: "bg-red-500/10 text-accent-red border-red-500/20",
+  },
+  paused: {
+    label: "Paused",
+    classes: "bg-slate-500/10 text-muted-foreground border-slate-500/20",
+  },
   queued: {
     // Amber like `sending`, and pulsing, because to the user this is
     // the same thing: the broadcast is under way and the number will

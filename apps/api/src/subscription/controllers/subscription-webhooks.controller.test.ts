@@ -127,14 +127,12 @@ describe('SubscriptionWebhooksController — Razorpay payment captured', () => {
   async function deliver(notes: Record<string, string>) {
     const res = makeRes();
     await controller.handleRazorpayWebhook(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       makeReq(capturedPayment(notes)) as any,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       res as any,
     );
     return prisma.user_subscriptions.upsert.mock.calls[0]?.[0] as
-      | UpsertCall
-      | undefined;
+      UpsertCall | undefined;
   }
 
   const NOTES = {
@@ -225,9 +223,8 @@ describe('SubscriptionWebhooksController — Razorpay payment captured', () => {
       {
         headers: { 'x-razorpay-signature': 'deadbeef' },
         rawBody: Buffer.from(JSON.stringify(capturedPayment(NOTES)), 'utf8'),
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
       res as any,
     );
 
@@ -270,8 +267,11 @@ describe('SubscriptionWebhooksController — hardening (C-1, H-14)', () => {
 
   async function rzp(event: unknown, secret?: string) {
     const res = makeRes();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await controller.handleRazorpayWebhook(makeReq(event, secret) as any, res as any);
+
+    await controller.handleRazorpayWebhook(
+      makeReq(event, secret) as any,
+      res as any,
+    );
     return res;
   }
 
@@ -287,9 +287,11 @@ describe('SubscriptionWebhooksController — hardening (C-1, H-14)', () => {
     delete process.env.STRIPE_WEBHOOK_SECRET;
     const res = makeRes();
     await controller.handleStripeWebhook(
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      { headers: { 'stripe-signature': 't=1,v1=abc' }, rawBody: Buffer.from('{}') } as any,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      {
+        headers: { 'stripe-signature': 't=1,v1=abc' },
+        rawBody: Buffer.from('{}'),
+      } as any,
+
       res as any,
     );
     expect(res.statusCode).toBe(503);
@@ -356,17 +358,22 @@ describe('SubscriptionWebhooksController — hardening (C-1, H-14)', () => {
       await rzp({ event: name, payload });
     }
     expect(autopay.handleWebhook).toHaveBeenCalledTimes(4);
-    expect(autopay.handleWebhook).toHaveBeenCalledWith('subscription.charged', payload);
+    expect(autopay.handleWebhook).toHaveBeenCalledWith(
+      'subscription.charged',
+      payload,
+    );
     expect(prisma.user_subscriptions.upsert).not.toHaveBeenCalled();
   });
 
   it('maps gateway statuses: only known-good states are active', async () => {
     const r = mapRazorpaySubscriptionStatus;
     const s = mapStripeSubscriptionStatus;
-    for (const x of ['halted', 'paused', 'pending']) expect(r(x)).toBe('past_due');
+    for (const x of ['halted', 'paused', 'pending'])
+      expect(r(x)).toBe('past_due');
     expect(r('active')).toBe('active');
     expect(r('something_new')).toBeNull();
-    for (const x of ['unpaid', 'paused', 'past_due']) expect(s(x)).toBe('past_due');
+    for (const x of ['unpaid', 'paused', 'past_due'])
+      expect(s(x)).toBe('past_due');
     expect(s('incomplete_expired')).toBe('expired');
     expect(s('active')).toBe('active');
     expect(s('something_new')).toBeNull();

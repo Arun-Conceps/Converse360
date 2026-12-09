@@ -5,6 +5,7 @@ import { AccountInvitationsController } from './controllers/account-invitations.
 import { AccountApiKeysController } from './controllers/account-api-keys.controller';
 import { InvitationsPublicController } from './controllers/invitations-public.controller';
 import { WorkspacesController } from './controllers/workspaces.controller';
+import { DepartmentsController } from './controllers/departments.controller';
 
 @Module({
   controllers: [
@@ -15,6 +16,7 @@ import { WorkspacesController } from './controllers/workspaces.controller';
     WorkspacesController,
     AccountController,
     AccountMembersController,
+    DepartmentsController,
     AccountInvitationsController,
     AccountApiKeysController,
     InvitationsPublicController,

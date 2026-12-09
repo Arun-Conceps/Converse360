@@ -63,7 +63,7 @@ class ServiceQualitySection extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text('${fmtInt(r.byBot)} of ${fmtInt(r.answered)} turns were answered first by the AI agent.',
-                  style: const TextStyle(color: C.muted, fontSize: 12)),
+                  style: TextStyle(color: C.muted, fontSize: 12)),
             ),
           const SizedBox(height: 10),
           Callout(r.definition),

@@ -56,7 +56,7 @@ class _State extends ConsumerState<SelectWorkspaceScreen> {
               const Text('No workspace yet',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'You are not a member of any workspace. Ask the owner for an invitation link, then open it on this phone.',
                 style: TextStyle(color: C.muted),
               ),
@@ -64,7 +64,7 @@ class _State extends ConsumerState<SelectWorkspaceScreen> {
               const Text('Choose a workspace',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
               Text('You belong to ${a.workspaces.length}. You can switch any time.',
-                  style: const TextStyle(color: C.muted)),
+                  style: TextStyle(color: C.muted)),
             ],
             const SizedBox(height: 14),
             ClipRRect(
@@ -84,7 +84,7 @@ class _State extends ConsumerState<SelectWorkspaceScreen> {
                           child: Container(
                             constraints: const BoxConstraints(minHeight: kHit),
                             padding: const EdgeInsets.all(14),
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                                 color: C.surface,
                                 border: Border(bottom: BorderSide(color: C.line))),
                             child: Row(spacing: 10, children: [
@@ -97,7 +97,7 @@ class _State extends ConsumerState<SelectWorkspaceScreen> {
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w600)),
                                     Text('${w.planName ?? 'No plan'} · ${w.role}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             color: C.muted, fontSize: 12.5)),
                                   ],
                                 ),
@@ -113,7 +113,7 @@ class _State extends ConsumerState<SelectWorkspaceScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: C.bad)),
+              Text(_error!, style: TextStyle(color: C.bad)),
             ],
             const SizedBox(height: 14),
             AppButton('Sign out',

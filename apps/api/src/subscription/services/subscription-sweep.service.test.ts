@@ -191,7 +191,9 @@ describe('SubscriptionSweepService', () => {
       { autopay_status: null },
       { autopay_status: { not: 'active' } },
     ];
-    expect(whereOf(prisma.user_subscriptions.updateMany, 2).OR).toEqual(notAutopay);
+    expect(whereOf(prisma.user_subscriptions.updateMany, 2).OR).toEqual(
+      notAutopay,
+    );
     // A trial with a mandate gets the grace window before it expires.
     expect(whereOf(prisma.user_subscriptions.updateMany, 0).OR).toEqual(
       expect.arrayContaining(notAutopay),
@@ -204,6 +206,8 @@ describe('SubscriptionSweepService', () => {
       status: 'active',
       autopay_status: 'active',
     });
-    expect(dataOf(prisma.user_subscriptions.updateMany, 3).status).toBe('past_due');
+    expect(dataOf(prisma.user_subscriptions.updateMany, 3).status).toBe(
+      'past_due',
+    );
   });
 });

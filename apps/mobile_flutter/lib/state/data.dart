@@ -11,7 +11,7 @@ import 'auth.dart';
 SupabaseClient get sb => Supabase.instance.client;
 
 const _conversationSelect =
-    '*, contact:contacts(id, phone, ig_username, name, company)';
+    '*, contact:contacts(id, phone, ig_username, name, company, email, web_visitor_id, source, created_at)';
 
 /// Subscribes to a table for the provider's lifetime and refetches on change.
 /// The channel is removed on dispose, which is what makes a workspace switch
@@ -109,7 +109,7 @@ final contactsProvider =
   final term = search.trim().replaceAll(RegExp(r'[%,()]'), '');
   var q = sb
       .from('contacts')
-      .select('id, phone, ig_username, name, company')
+      .select('id, phone, ig_username, name, company, email, web_visitor_id, source, created_at')
       .eq('account_id', accountId);
   if (term.isNotEmpty) {
     q = q.or('name.ilike.%$term%,phone.ilike.%$term%,company.ilike.%$term%');

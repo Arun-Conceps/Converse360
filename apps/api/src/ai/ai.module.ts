@@ -8,6 +8,7 @@ import { AgentActionsController } from './controllers/agent-actions.controller';
 import { AiKnowledgeController } from './controllers/ai-knowledge.controller';
 import { AutomationDraftController } from './controllers/automation-draft.controller';
 import { FlowDraftController } from './controllers/flow-draft.controller';
+import { AiCatalogController } from './catalog/ai-catalog.controller';
 import { AiReplyService } from './services/ai-reply.service';
 import { AgentConfigService } from './services/agent-config.service';
 import { AgentsService } from './services/agents.service';
@@ -46,6 +47,7 @@ import { GoogleScriptModule } from '../google-script/google-script.module';
     AiKnowledgeController,
     AutomationDraftController,
     FlowDraftController,
+    AiCatalogController,
   ],
   providers: [
     AiReplyService,

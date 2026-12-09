@@ -58,6 +58,8 @@ class MoreScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             const FingerprintCard(),
+            const SizedBox(height: 12),
+            const AppearanceCard(),
             if (access.manageTeam) ...[
               const _SectionTitle('Business'),
               _Group(
@@ -184,6 +186,12 @@ class MoreScreen extends ConsumerWidget {
                   subtitle: 'Status, mode and channels',
                   onTap: () => context.push('/tools?tab=3'),
                 ),
+                _Row(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Converse AI models',
+                  subtitle: 'Converse 01 Listen to 06 Flow',
+                  onTap: () => context.push('/ai/models'),
+                ),
               ],
             ),
             const _SectionTitle('Help'),
@@ -234,9 +242,9 @@ class MoreScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 20),
-            const Center(
+            Center(
               child: Text(
-                'Converse360 · version 1.3.0',
+                'Converse360 · version 1.6.0',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),
@@ -312,7 +320,7 @@ class _Header extends ConsumerWidget {
                     Text(p?.displayName ?? (email ?? ''),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                             color: C.fg)),
@@ -321,21 +329,21 @@ class _Header extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style:
-                              const TextStyle(fontSize: 13, color: C.muted)),
+                              TextStyle(fontSize: 13, color: C.muted)),
                     if (roleText.isNotEmpty)
                       Container(
                         margin: const EdgeInsets.only(top: 4),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 3),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF0F2F5),
+                          color: C.surface2,
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
-                          const Icon(Icons.verified_user_outlined,
+                          Icon(Icons.verified_user_outlined,
                               size: 14, color: C.muted),
                           Text(roleText,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   color: C.muted,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700)),
@@ -344,7 +352,7 @@ class _Header extends ConsumerWidget {
                   ],
                 ),
               ),
-              const Column(mainAxisSize: MainAxisSize.min, children: [
+              Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.edit_outlined, color: C.accent, size: 22),
                 Text('Edit',
                     style: TextStyle(
@@ -356,7 +364,7 @@ class _Header extends ConsumerWidget {
         if (canSwitch) ...[
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(Icons.business_outlined, color: C.muted),
+            leading: Icon(Icons.business_outlined, color: C.muted),
             title: Text(name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -379,7 +387,7 @@ class _SectionTitle extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(6, 22, 6, 8),
     child: Text(
       text.toUpperCase(),
-      style: const TextStyle(
+      style: TextStyle(
         color: C.muted,
         fontSize: 11.5,
         fontWeight: FontWeight.w700,
@@ -471,13 +479,13 @@ class _Row extends StatelessWidget {
                     ),
                     Text(
                       subtitle,
-                      style: const TextStyle(color: C.muted, fontSize: 12.5),
+                      style: TextStyle(color: C.muted, fontSize: 12.5),
                     ),
                   ],
                 ),
               ),
               trailing ??
-                  const Icon(Icons.chevron_right, color: C.muted, size: 22),
+                  Icon(Icons.chevron_right, color: C.muted, size: 22),
             ],
           ),
         ),
@@ -510,7 +518,7 @@ class _AvailabilityRow extends ConsumerWidget {
                   leading: AvailabilityDot(e.key, size: 14),
                   title: Text(e.value),
                   trailing: e.key == v
-                      ? const Icon(Icons.check, color: C.accent)
+                      ? Icon(Icons.check, color: C.accent)
                       : null,
                   onTap: () => Navigator.pop(c, e.key),
                 ),

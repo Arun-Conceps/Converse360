@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/api.dart';
+import '../../core/broadcast_compose.dart';
 import '../../core/models_more.dart';
 import '../../core/theme.dart';
 import '../../state/auth.dart';
@@ -68,7 +69,7 @@ Future<void> showCampaignReport(BuildContext context, Broadcast b) {
         StatusChip(b.status),
       ]),
       Text('Template ${b.templateName} · ${fmtDate(b.scheduledAt ?? b.createdAt)}',
-          style: const TextStyle(color: C.muted, fontSize: 12.5)),
+          style: TextStyle(color: C.muted, fontSize: 12.5)),
       const SizedBox(height: 14),
       SoftCard(
         child: Bars(
@@ -116,10 +117,10 @@ class AudienceScreen extends ConsumerWidget {
             onRetry: () => ref.invalidate(audienceStatsProvider),
             data: (s) => HeroCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Audience database',
+                Text('Audience database',
                     style: TextStyle(color: C.muted, fontSize: 12)),
                 Headline(fmtInt(s.total)),
-                const Text(
+                Text(
                     'Contacts in this workspace. Eligibility is re-checked when a campaign sends.',
                     style: TextStyle(color: C.muted, fontSize: 12)),
                 const SizedBox(height: 12),
@@ -193,7 +194,7 @@ class ReportsScreen extends ConsumerWidget {
                     const ['Target', 'Sent', 'Delivered', 'Read', 'Replied'],
                   ),
                 ),
-                const SectionLabel('Campaigns',
+                SectionLabel('Campaigns',
                     trailing: Text('Tap to inspect',
                         style: TextStyle(color: C.muted, fontSize: 12))),
                 l.isEmpty
@@ -330,7 +331,7 @@ class ApprovalsScreen extends ConsumerWidget {
       builder: (c) => AlertDialog(
         title: Text(title),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(help, style: const TextStyle(color: C.muted, fontSize: 13)),
+          Text(help, style: TextStyle(color: C.muted, fontSize: 13)),
           const SizedBox(height: 10),
           TextField(
             controller: ctl,
@@ -359,6 +360,50 @@ class ApprovalsScreen extends ConsumerWidget {
     await _save(context, ref, {key: n}, n == null ? '$title removed' : '$title: ${fmtInt(n)}');
   }
 
+  /// Money settings (migration 115): an amount in rupees, or empty.
+  Future<void> _editMoney(BuildContext context, WidgetRef ref, String key,
+      String title, String help, int? current, String currency,
+      {bool allowEmpty = true}) async {
+    final ctl = TextEditingController(
+        text: current == null ? '' : (current / 100).toStringAsFixed(2));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(help, style: TextStyle(color: C.muted, fontSize: 13)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: ctl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+                prefixText: currency == 'INR' ? '₹ ' : '$currency ',
+                hintText: allowEmpty ? 'Empty = none' : 'e.g. 0.86'),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: C.accent),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Save')),
+        ],
+      ),
+    );
+    final raw = ctl.text;
+    ctl.dispose();
+    if (ok != true || !context.mounted) return;
+    int? minor;
+    try {
+      minor = parseMoneyToMinor(raw);
+    } on FormatException catch (e) {
+      toast(context, e.message);
+      return;
+    }
+    await _save(context, ref, {key: minor},
+        minor == null ? '$title removed' : '$title: ${formatMinor(minor, currency)}');
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(broadcastsProvider);
@@ -385,7 +430,7 @@ class ApprovalsScreen extends ConsumerWidget {
                 title: 'Campaign approval',
                 subtitle: approvalModes[p.mode] ?? p.mode,
                 onTap: admin ? () => _pickMode(context, ref, p.mode) : null,
-                trailing: admin ? null : const Text('Set by admins',
+                trailing: admin ? null : Text('Set by admins',
                     style: TextStyle(color: C.muted, fontSize: 11)),
               ),
               MenuRow(
@@ -414,6 +459,31 @@ class ApprovalsScreen extends ConsumerWidget {
                         p.maxRecipients)
                     : null,
               ),
+              MenuRow(
+                icon: Icons.currency_rupee,
+                title: 'Cost per message (estimate)',
+                subtitle:
+                    '${formatMinor(p.rateMinor, p.currency)}${p.rateIsDefault ? ' · default, check Meta’s current rate' : ''}',
+                onTap: admin
+                    ? () => _editMoney(context, ref, 'message_rate_minor',
+                        'Cost per message',
+                        'Used to estimate a campaign’s cost before it is sent. Meta bills you directly; set this to your usual marketing rate. Empty = default.',
+                        p.rateIsDefault ? null : p.rateMinor, p.currency)
+                    : null,
+              ),
+              MenuRow(
+                icon: Icons.savings_outlined,
+                title: 'Maximum spend per campaign',
+                subtitle: p.maxSpendMinor == null
+                    ? 'No spend ceiling'
+                    : 'Campaigns estimated above ${formatMinor(p.maxSpendMinor!, p.currency)} are refused',
+                onTap: admin
+                    ? () => _editMoney(context, ref, 'max_spend_minor',
+                        'Maximum spend per campaign',
+                        'A campaign whose estimated cost is above this is refused, whoever creates it.',
+                        p.maxSpendMinor, p.currency)
+                    : null,
+              ),
             ]),
             loading: () => const SizedBox(height: 8),
             error: (e, _) => Callout('Approval settings unavailable: $e'),
@@ -424,7 +494,7 @@ class ApprovalsScreen extends ConsumerWidget {
             data: (l) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               SectionLabel('Waiting for approval',
                   trailing: Text('${l.length}',
-                      style: const TextStyle(color: C.muted, fontSize: 12))),
+                      style: TextStyle(color: C.muted, fontSize: 12))),
               if (l.isEmpty)
                 const EmptyState('No campaign is waiting for approval')
               else
@@ -441,7 +511,20 @@ class ApprovalsScreen extends ConsumerWidget {
                                     fontWeight: FontWeight.w800, fontSize: 15)),
                             KeyValueRow('Template', p.template),
                             KeyValueRow('Audience', '${fmtInt(p.recipients)} contacts'),
+                            if (p.objective != null)
+                              KeyValueRow('Objective',
+                                  Objective.fromWire(p.objective)?.label ?? p.objective),
+                            if (p.estimatedCostMinor != null)
+                              KeyValueRow('Estimated cost',
+                                  formatMinor(p.estimatedCostMinor!, p.currency)),
+                            if (p.spendCapMinor != null)
+                              KeyValueRow('Spend cap',
+                                  formatMinor(p.spendCapMinor!, p.currency)),
                             KeyValueRow('Submitted by', p.submittedBy),
+                            if (p.requestedApproverId != null &&
+                                p.requestedApproverId == Supabase.instance.client.auth.currentUser?.id)
+                              const Callout('You were asked to approve this one.',
+                                  icon: Icons.notifications_active_outlined),
                             KeyValueRow('Send', p.scheduledAt == null
                                 ? 'As soon as approved'
                                 : fmtDate(p.scheduledAt)),
@@ -469,7 +552,7 @@ class ApprovalsScreen extends ConsumerWidget {
                                 ),
                               ])
                             else
-                              const Text('An admin or owner approves this.',
+                              Text('An admin or owner approves this.',
                                   style: TextStyle(color: C.muted, fontSize: 12)),
                           ]),
                     ),
@@ -487,7 +570,7 @@ class ApprovalsScreen extends ConsumerWidget {
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 SectionLabel('Waiting to send',
                     trailing: Text('${queued.length}',
-                        style: const TextStyle(color: C.muted, fontSize: 12))),
+                        style: TextStyle(color: C.muted, fontSize: 12))),
                 queued.isEmpty
                     ? const EmptyState('Nothing is waiting to send')
                     : CampaignList(queued),

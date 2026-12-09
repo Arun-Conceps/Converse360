@@ -161,8 +161,22 @@ const approvalModes = <String, String>{
 };
 
 class CampaignPolicy {
-  const CampaignPolicy(this.mode, this.approvalAbove, this.maxRecipients);
+  const CampaignPolicy(
+    this.mode,
+    this.approvalAbove,
+    this.maxRecipients, {
+    this.rateMinor = 0,
+    this.rateIsDefault = true,
+    this.currency = 'INR',
+    this.maxSpendMinor,
+  });
   final String mode;
+  /// Migration 115: estimated cost per message, and the per-campaign
+  /// ceiling on that estimate. Minor units.
+  final int rateMinor;
+  final bool rateIsDefault;
+  final String currency;
+  final int? maxSpendMinor;
   /// Above this many recipients, approval is required for every role.
   final int? approvalAbove;
   /// Hard ceiling per campaign.
@@ -177,6 +191,10 @@ final campaignPolicyProvider = FutureProvider.autoDispose<CampaignPolicy>((ref) 
     '${j['approval_mode'] ?? 'off'}',
     (j['approval_above_recipients'] as num?)?.toInt(),
     (j['max_recipients'] as num?)?.toInt(),
+    rateMinor: (j['message_rate_minor'] as num?)?.toInt() ?? 0,
+    rateIsDefault: j['message_rate_is_default'] != false,
+    currency: (j['rate_currency'] as String?) ?? 'INR',
+    maxSpendMinor: (j['max_spend_minor'] as num?)?.toInt(),
   );
 });
 
@@ -194,10 +212,21 @@ class PendingCampaign {
     required this.submittedById,
     this.scheduledAt,
     this.createdAt,
+    this.objective,
+    this.estimatedCostMinor,
+    this.spendCapMinor,
+    this.currency = 'INR',
+    this.requestedApproverId,
   });
   final String id;
   final String name;
   final String template;
+  /// Migration 115 — null on campaigns submitted before it.
+  final String? objective;
+  final int? estimatedCostMinor;
+  final int? spendCapMinor;
+  final String currency;
+  final String? requestedApproverId;
   final int recipients;
   final String submittedBy;
   final String submittedById;
@@ -221,6 +250,11 @@ final pendingApprovalsProvider =
         submittedById: '${e['user_id'] ?? ''}',
         scheduledAt: _dt(e['scheduled_at']),
         createdAt: _dt(e['created_at']),
+        objective: e['objective'] as String?,
+        estimatedCostMinor: (e['estimated_cost_minor'] as num?)?.toInt(),
+        spendCapMinor: (e['spend_cap_minor'] as num?)?.toInt(),
+        currency: (e['cost_currency'] as String?) ?? 'INR',
+        requestedApproverId: e['requested_approver_id'] as String?,
       ),
   ];
 });

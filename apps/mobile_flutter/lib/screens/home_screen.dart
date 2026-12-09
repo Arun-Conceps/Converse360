@@ -92,7 +92,7 @@ class HomeScreen extends ConsumerWidget {
                             ? null
                             : Text(
                                 '${attention.length} chats',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: C.accent,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
@@ -189,7 +189,7 @@ class _Hero extends StatelessWidget {
                 Expanded(
                   child: Text(
                       'Conversations · ${now.day} ${months[now.month - 1]}',
-                      style: const TextStyle(color: C.muted, fontSize: 14)),
+                      style: TextStyle(color: C.muted, fontSize: 14)),
                 ),
                 Container(
                   padding:
@@ -214,12 +214,12 @@ class _Hero extends StatelessWidget {
               Text.rich(TextSpan(children: [
                 TextSpan(
                     text: '$open',
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 38,
                         fontWeight: FontWeight.w800,
                         color: C.fg,
                         letterSpacing: -1)),
-                const TextSpan(
+                TextSpan(
                     text: '  open chats',
                     style: TextStyle(
                         fontSize: 15,
@@ -253,11 +253,11 @@ class _Hero extends StatelessWidget {
                     value: unassigned,
                     label: 'Unassigned'),
                 const Spacer(),
-                const Text('Open inbox',
+                Text('Open inbox',
                     style: TextStyle(
                         color: C.accent, fontWeight: FontWeight.w800)),
                 const SizedBox(width: 4),
-                const Icon(Icons.arrow_forward, size: 16, color: C.accent),
+                Icon(Icons.arrow_forward, size: 16, color: C.accent),
               ]),
             ],
           ),
@@ -276,9 +276,9 @@ class _Mini extends StatelessWidget {
   Widget build(BuildContext context) => Row(spacing: 5, children: [
         Icon(icon, size: 17, color: C.muted),
         Text('$value',
-            style: const TextStyle(
+            style: TextStyle(
                 color: C.fg, fontWeight: FontWeight.w800, fontSize: 14)),
-        Text(label, style: const TextStyle(color: C.muted, fontSize: 13)),
+        Text(label, style: TextStyle(color: C.muted, fontSize: 13)),
       ]);
 }
 
@@ -323,7 +323,7 @@ class _ChatRow extends StatelessWidget {
                     preview,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: C.muted, fontSize: 13),
+                    style: TextStyle(color: C.muted, fontSize: 13),
                   ),
                 ],
               ),
@@ -358,7 +358,7 @@ class _CaughtUp extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
     decoration: cardDecoration(radius: 18),
-    child: const Column(
+    child: Column(
       spacing: 8,
       children: [
         CircleAvatar(

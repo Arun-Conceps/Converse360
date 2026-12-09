@@ -19,6 +19,7 @@ import { WebStreamService } from '../services/web-stream.service';
 import { SendWebAgentMessageDto } from '../dto/send-web-agent-message.dto';
 import { WebSessionsService } from '../services/web-sessions.service';
 import { HumanTakeoverService } from '../../common/conversations/human-takeover.service';
+import { assertConversationVisible } from '../../common/conversations/conversation-access.util';
 
 /**
  * Agent-side endpoints for web conversations, consumed by the inbox.
@@ -66,6 +67,7 @@ export class WebDashboardController {
     @Body() body: SendWebAgentMessageDto,
   ) {
     const senderId = account.userId;
+    await assertConversationVisible(this.prisma, account, body.conversation_id);
 
     // Replying IS the takeover: this endpoint sits behind
     // SupabaseAuthGuard, so reaching it means a person typed something.
@@ -126,7 +128,7 @@ export class WebDashboardController {
     @CurrentAccount() account: SupabaseAccountContext,
     @Param('id') conversationId: string,
   ) {
-    await this.assertOwnWebConversation(account.accountId, conversationId);
+    await this.assertVisibleWebConversation(account, conversationId);
     await this.stream.setAgentTyping(conversationId);
     return { ok: true };
   }
@@ -138,7 +140,7 @@ export class WebDashboardController {
     @CurrentAccount() account: SupabaseAccountContext,
     @Param('id') conversationId: string,
   ) {
-    await this.assertOwnWebConversation(account.accountId, conversationId);
+    await this.assertVisibleWebConversation(account, conversationId);
     await this.stream.publish(conversationId, {
       type: 'read',
       by: 'agent',
@@ -159,7 +161,7 @@ export class WebDashboardController {
     @CurrentAccount() account: SupabaseAccountContext,
     @Param('id') conversationId: string,
   ) {
-    await this.assertOwnWebConversation(account.accountId, conversationId);
+    await this.assertVisibleWebConversation(account, conversationId);
 
     const session = await this.prisma.web_sessions.findFirst({
       where: { account_id: account.accountId, conversation_id: conversationId },
@@ -205,5 +207,14 @@ export class WebDashboardController {
     if (!found) {
       throw new BadRequestException('No such web conversation.');
     }
+  }
+
+  /** assertOwnWebConversation plus the caller's inbox scope (117). */
+  private async assertVisibleWebConversation(
+    account: SupabaseAccountContext,
+    conversationId: string,
+  ): Promise<void> {
+    await this.assertVisibleWebConversation(account, conversationId);
+    await assertConversationVisible(this.prisma, account, conversationId);
   }
 }
