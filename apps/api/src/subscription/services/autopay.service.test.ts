@@ -70,7 +70,15 @@ function row(over: Record<string, unknown> = {}) {
 function makePrisma() {
   return {
     account: {
-      findUnique: vi.fn().mockResolvedValue({ ownerUserId: 'owner-1' }),
+      findUnique: vi
+        .fn()
+        .mockResolvedValue({ id: 'acc-1', ownerUserId: 'owner-1' }),
+    },
+    subscription_plans: {
+      findUnique: vi.fn().mockResolvedValue({ name: 'STARTER' }),
+    },
+    billing_payments: {
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     user_subscriptions: {
       findUnique: vi.fn().mockResolvedValue(row()),
@@ -360,6 +368,40 @@ describe('AutopayService', () => {
       });
       expect(write.data).not.toHaveProperty('trial_start_at');
       expect(write.data).not.toHaveProperty('trial_end_at');
+    });
+
+    it('a renewal leaves a receipt (migration 118), and a failed receipt changes nothing', async () => {
+      const charged = {
+        subscription: { entity: sub },
+        payment: {
+          entity: {
+            id: 'pay_9',
+            order_id: 'order_9',
+            status: 'captured',
+            amount: 30000,
+            currency: 'INR',
+          },
+        },
+      };
+      await service.handleWebhook('subscription.charged', charged);
+      expect(prisma.billing_payments.createMany.mock.calls[0][0]).toMatchObject({
+        skipDuplicates: true,
+        data: [
+          {
+            account_id: 'acc-1',
+            gateway_payment_id: 'pay_9',
+            kind: 'renewal',
+            plan_name: 'STARTER',
+            amount_minor: 30000n,
+            period_start: new Date(start * 1000),
+          },
+        ],
+      });
+
+      prisma.subscription_plans.findUnique.mockRejectedValueOnce(new Error('db'));
+      await expect(
+        service.handleWebhook('subscription.charged', charged),
+      ).resolves.toBeUndefined();
     });
 
     it('ignores a renewal whose amount is not the authorised price', async () => {

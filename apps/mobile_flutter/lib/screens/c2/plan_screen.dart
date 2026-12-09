@@ -118,8 +118,14 @@ class PlanScreen extends ConsumerWidget {
             ),
           MenuRow(
             icon: Icons.receipt_long_outlined,
-            title: 'Invoices & full billing',
-            subtitle: 'Opens Settings → Plan & billing on the web',
+            title: 'Payment history',
+            subtitle: 'Receipts for plan payments and AI credits',
+            onTap: () => context.push('/billing/payments'),
+          ),
+          MenuRow(
+            icon: Icons.open_in_new,
+            title: 'Full billing on the web',
+            subtitle: 'Opens Settings → Plan & billing',
             onTap: () => openWeb('/settings?tab=pricing'),
           ),
         ]),

@@ -1,3 +1,4 @@
+import { recordBillingPayment } from '../billing-payments.util';
 import { Controller, Post, Req, Res, HttpStatus, Logger } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -56,6 +57,15 @@ export function mapStripeSubscriptionStatus(
     default:
       return null;
   }
+}
+
+/** A gateway field as a non-empty string, or null (payloads are untyped JSON). */
+function textOf(v: unknown): string | null {
+  return typeof v === 'string' && v
+    ? v
+    : typeof v === 'number'
+      ? String(v)
+      : null;
 }
 
 @Controller('webhooks')
@@ -229,6 +239,31 @@ export class SubscriptionWebhooksController {
             );
             return res.status(HttpStatus.OK).json({ received: true });
           }
+
+          // Receipt first (idempotent): if confirm-payment already applied
+          // the period below, the history still gets its one row.
+          const periodFrom = new Date();
+          const periodTo = new Date(periodFrom);
+          periodTo.setMonth(
+            periodTo.getMonth() + (billingCycle === 'yearly' ? 12 : 1),
+          );
+          const pe = (paymentEntity ?? {}) as Record<string, unknown>;
+          const oe = (orderEntity ?? {}) as Record<string, unknown>;
+          const pm = (payment ?? {}) as Record<string, unknown>;
+          await recordBillingPayment(this.prisma, {
+            accountId: ownedId,
+            payerUserId: userId,
+            gateway: 'razorpay',
+            paymentId: textOf(pe.id) ?? textOf(pm.id) ?? '',
+            orderId: textOf(pm.order_id) ?? textOf(oe.id),
+            planId: plan.id,
+            planName: textOf(planName),
+            billingCycle,
+            amountMinor: paidAmount,
+            currency: textOf(pe.currency) ?? textOf(oe.currency),
+            periodStart: periodFrom,
+            periodEnd: periodTo,
+          });
 
           // Idempotent on the order id: confirm-payment (or an earlier
           // delivery) already applied this payment.
@@ -525,6 +560,30 @@ export class SubscriptionWebhooksController {
               payment_method: 'stripe',
             },
           });
+
+          if (
+            session.payment_status === 'paid' &&
+            session.amount_total != null
+          ) {
+            await recordBillingPayment(this.prisma, {
+              accountId,
+              payerUserId: userId,
+              gateway: 'stripe',
+              paymentId:
+                textOf(session.payment_intent) ??
+                textOf(session.invoice) ??
+                textOf(session.id) ??
+                '',
+              orderId: textOf(session.id),
+              planId: plan.id,
+              planName,
+              billingCycle,
+              amountMinor: Number(session.amount_total),
+              currency: textOf(session.currency),
+              periodStart: new Date(subscription.current_period_start * 1000),
+              periodEnd: new Date(subscription.current_period_end * 1000),
+            });
+          }
 
           if (grantTrial && accountId && !onboarding?.trial_granted_at) {
             await this.prisma.account_onboarding.upsert({

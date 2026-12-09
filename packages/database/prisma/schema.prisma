@@ -3394,3 +3394,28 @@ model departments {
 
   @@schema("public")
 }
+
+/// Migration 118. Written by apps/api when a plan payment succeeds; read by
+/// GET /subscription/payments. RLS on with zero policies. Scalar-only.
+model billing_payments {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id         String    @db.Uuid
+  payer_user_id      String?   @db.Uuid
+  gateway            String
+  gateway_payment_id String
+  gateway_order_id   String?
+  kind               String    @default("plan")
+  plan_id            String?   @db.Uuid
+  plan_name          String?
+  billing_cycle      String?
+  amount_minor       BigInt
+  currency           String    @default("INR")
+  period_start       DateTime? @db.Timestamptz(6)
+  period_end         DateTime? @db.Timestamptz(6)
+  paid_at            DateTime  @default(now()) @db.Timestamptz(6)
+  created_at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([gateway, gateway_payment_id], map: "billing_payments_gateway_payment_key")
+  @@index([account_id, paid_at(sort: Desc)], map: "idx_billing_payments_account")
+  @@schema("public")
+}

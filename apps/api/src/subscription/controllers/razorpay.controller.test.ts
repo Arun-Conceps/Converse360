@@ -68,6 +68,9 @@ function makePrismaMock() {
       findUnique: vi.fn().mockResolvedValue(null),
       findFirst: vi.fn().mockResolvedValue(null),
     },
+    billing_payments: {
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
   };
 }
 
@@ -193,6 +196,23 @@ describe('RazorpayController.confirmPayment', () => {
     expect(call.update.razorpay_subscription_id).toBe(ORDER);
   });
 
+  it('leaves a receipt for the workspace, keyed by the payment id (migration 118)', async () => {
+    await controller.confirmPayment(ACCOUNT, body());
+    expect(prisma.billing_payments.createMany.mock.calls[0][0]).toMatchObject({
+      skipDuplicates: true,
+      data: [
+        {
+          account_id: ACCOUNT.accountId,
+          gateway: 'razorpay',
+          gateway_payment_id: PAYMENT,
+          gateway_order_id: ORDER,
+          plan_name: 'STARTER',
+          kind: 'plan',
+        },
+      ],
+    });
+  });
+
   /**
    * ⚠️ Paying must not buy a trial. The trial columns are the historical
    * record of the one trial this workspace already had (migration 074);
@@ -223,11 +243,18 @@ describe('RazorpayController.confirmPayment', () => {
   });
 
   it('bills a year ahead on the yearly cycle', async () => {
-    mockGateway({
-      amount: 300000,
-      amount_paid: 300000,
-      notes: { userId: 'owner-1', planName: 'STARTER', billingCycle: 'yearly' },
-    }, { amount: 300000 });
+    mockGateway(
+      {
+        amount: 300000,
+        amount_paid: 300000,
+        notes: {
+          userId: 'owner-1',
+          planName: 'STARTER',
+          billingCycle: 'yearly',
+        },
+      },
+      { amount: 300000 },
+    );
     await controller.confirmPayment(ACCOUNT, body({ billingCycle: 'yearly' }));
 
     const call = prisma.user_subscriptions.upsert.mock
@@ -306,7 +333,11 @@ describe('RazorpayController.confirmPayment', () => {
 
     it('rejects an order created by someone else', async () => {
       mockGateway({
-        notes: { userId: 'attacker', planName: 'STARTER', billingCycle: 'monthly' },
+        notes: {
+          userId: 'attacker',
+          planName: 'STARTER',
+          billingCycle: 'monthly',
+        },
       });
       await expectRejected();
     });
@@ -342,11 +373,16 @@ describe('RazorpayController.confirmPayment', () => {
         razorpay_subscription_id: ORDER,
         status: 'active',
       });
-      await expect(controller.confirmPayment(ACCOUNT, body())).resolves.toEqual({
-        success: true,
-        planName: 'STARTER',
-      });
+      await expect(controller.confirmPayment(ACCOUNT, body())).resolves.toEqual(
+        {
+          success: true,
+          planName: 'STARTER',
+        },
+      );
       expect(prisma.user_subscriptions.upsert).not.toHaveBeenCalled();
+      // The webhook may have applied it first: the receipt is still kept
+      // (idempotently), so history never misses a payment.
+      expect(prisma.billing_payments.createMany).toHaveBeenCalledTimes(1);
     });
 
     it('refuses an order already applied to another subscription row', async () => {
@@ -356,7 +392,10 @@ describe('RazorpayController.confirmPayment', () => {
 
     it('create-order rejects a billing cycle that is not monthly|yearly', async () => {
       await expect(
-        controller.createOrder(ACCOUNT, { planName: 'STARTER', billingCycle: 'weekly' }),
+        controller.createOrder(ACCOUNT, {
+          planName: 'STARTER',
+          billingCycle: 'weekly',
+        }),
       ).rejects.toThrow(/Invalid billing cycle/);
       expect(rzpMock.ordersCreate).not.toHaveBeenCalled();
     });

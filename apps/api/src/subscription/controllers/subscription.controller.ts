@@ -9,11 +9,31 @@ import { SupabaseAuthGuard } from '../../auth/guards/supabase-auth.guard';
 import { CurrentAccount } from '../../auth/decorators/current-account.decorator';
 import type { SupabaseAccountContext } from '../../auth/types/account-context.type';
 import { SubscriptionService } from '../services/subscription.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { RequireRole } from '../../auth/decorators/require-role.decorator';
+import { listBillingHistory } from '../billing-payments.util';
 
 @Controller('subscription')
 @UseGuards(SupabaseAuthGuard)
 export class SubscriptionController {
-  constructor(private readonly subscriptionService: SubscriptionService) {}
+  constructor(
+    private readonly subscriptionService: SubscriptionService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  /**
+   * GET /subscription/payments — this WORKSPACE's receipts: plan payments
+   * (migration 118, recorded from the day it shipped) and AI credit
+   * top-ups. Owner and admin: an amount already paid is not a secret from
+   * the people who run the workspace, but it is from agents.
+   */
+  @Get('payments')
+  @RequireRole('admin')
+  async getPayments(@CurrentAccount() account: SupabaseAccountContext) {
+    return {
+      payments: await listBillingHistory(this.prisma, account.accountId),
+    };
+  }
 
   /**
    * GET /api/subscription

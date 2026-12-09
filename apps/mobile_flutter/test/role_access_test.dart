@@ -84,6 +84,7 @@ void main() {
         '/m/team',
         '/plan',
         '/m/billing',
+        '/billing/payments',
         '/credits',
         '/broadcasts/new',
         '/approvals',
@@ -95,7 +96,13 @@ void main() {
       expect(guardFor('/a/tasks', agent), isTrue);
     });
     test('admin may open all of them', () {
-      for (final loc in ['/m/team', '/plan', '/broadcasts/new', '/approvals']) {
+      for (final loc in [
+        '/m/team',
+        '/plan',
+        '/billing/payments',
+        '/broadcasts/new',
+        '/approvals',
+      ]) {
         expect(guardFor(loc, admin), isTrue, reason: loc);
       }
     });

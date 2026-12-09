@@ -1,3 +1,4 @@
+import { recordBillingPayment } from '../billing-payments.util';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   Controller,
@@ -288,7 +289,10 @@ export class RazorpayController {
         notes.billingCycle !== billingCycle
       ) {
         throw new HttpException(
-          { error: 'Payment does not match this plan.', code: 'order_mismatch' },
+          {
+            error: 'Payment does not match this plan.',
+            code: 'order_mismatch',
+          },
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -327,10 +331,23 @@ export class RazorpayController {
           HttpStatus.CONFLICT,
         );
       }
+      const receipt = {
+        accountId: account.accountId,
+        payerUserId: account.userId,
+        gateway: 'razorpay' as const,
+        paymentId: trimmedPaymentId,
+        orderId: trimmedOrderId,
+        planId: plan.id,
+        planName,
+        billingCycle,
+        amountMinor: Number(order.amount),
+        currency: (order as { currency?: string }).currency,
+      };
       if (
         mine?.razorpay_subscription_id === trimmedOrderId &&
         mine.status === 'active'
       ) {
+        await recordBillingPayment(this.prisma, receipt);
         return { success: true, planName };
       }
 
@@ -364,6 +381,11 @@ export class RazorpayController {
           ...paid,
         },
         update: paid,
+      });
+      await recordBillingPayment(this.prisma, {
+        ...receipt,
+        periodStart: now,
+        periodEnd,
       });
 
       return { success: true, planName };

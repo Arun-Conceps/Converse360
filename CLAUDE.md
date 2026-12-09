@@ -1044,6 +1044,18 @@ API-only, account-scoped by hand (Prisma bypasses RLS).
   `canSeeConversation` is a MIRROR of the SQL function, pinned by a table
   test. Change one, change both. Routes: `account/departments` CRUD (admin,
   audited) and `PUT account/members/:id/scope`.
+- **Payment history (118).** `billing_payments` is a RECEIPT of money that
+  arrived for a plan, written by all four "money arrived ⇒ active" paths
+  (confirm-payment, the Razorpay order webhook, autopay
+  `subscription.charged`, Stripe `checkout.session.completed`) through
+  `recordBillingPayment`, which **never throws** and is idempotent on
+  `(gateway, gateway_payment_id)`, since the callback and the webhook both
+  report one payment. It decides nothing: `user_subscriptions` is still the
+  authority, and the table starts empty (earlier payments are not
+  recoverable). `GET /subscription/payments` (admin+) merges it with
+  credited `ai_credit_orders`. RLS on, zero policies. These are receipts,
+  not GST invoices. ⚠️ The admin panel's "money is derived" rule still
+  holds for MRR; this table is history, not a revenue source of truth.
 - **Endpoint map:** `docs/mobile-api-map.md` reconciles the handoff's proposed
   `/api/v1` routes with what exists. There is no mobile BFF on purpose.
 

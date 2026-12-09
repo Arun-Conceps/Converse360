@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'screens/billing_screen.dart';
+import 'screens/c2/payments_screen.dart';
 import 'screens/c2/analytics_screen.dart';
 import 'screens/c2/campaign_screens.dart';
 import 'screens/c2/credits_screen.dart';
@@ -110,6 +111,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, _) => const NotificationsScreen(),
       ),
       GoRoute(path: '/billing', builder: (_, _) => const BillingScreen()),
+      GoRoute(
+          path: '/billing/payments',
+          builder: (_, _) => const PaymentsScreen()),
       // Business, campaign and help pages (opened from Home and More).
       GoRoute(path: '/tasks', builder: (_, _) => const TasksScreen()),
       GoRoute(path: '/team', builder: (_, _) => const TeamScreen()),

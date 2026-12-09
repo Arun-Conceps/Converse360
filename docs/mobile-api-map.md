@@ -35,6 +35,7 @@ There are two kinds of access:
 | `GET /api/v1/templates` | `message_templates` filtered by `account_id` | Direct |
 | `GET /api/v1/audiences/{id}/eligibility` | `POST /whatsapp/broadcasts/preflight`: matched, minus no phone, opted out and duplicate numbers | API |
 | `GET /api/v1/billing/subscription` | `GET /onboarding` (standing, plan, trial) | API |
+| Invoices / payment history | `GET /subscription/payments` (admin+): plan receipts (migration 118) and AI credit top-ups | API |
 | `POST /api/v1/billing/checkout-sessions` | Not on mobile. Checkout opens the web (`/pricing`); autopay via `POST /subscription/razorpay/autopay/enable` / `disable` | API (web) |
 | `GET /api/v1/account/health` | `GET /whatsapp/config` plus the phone's own checks | API |
 | `POST /api/v1/support/tickets` | `POST /support/tickets`, `GET /support/tickets`, `POST /support/tickets/:n/comments` | API |
