@@ -68,5 +68,15 @@
 		</array>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<!-- Permission prompts. iOS terminates an app that asks without one. -->
+		<key>NSCameraUsageDescription</key>
+		<string>Converse360 uses the camera to scan the QR code that signs you in on the web, and to take photos you send to customers.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Converse360 opens your photo library so you can send pictures and videos to customers.</string>
+		<key>NSFaceIDUsageDescription</key>
+		<string>Converse360 uses Face ID to unlock the app when App lock is on.</string>
+		<!-- HTTPS only; no custom cryptography. Skips the export-compliance question on every upload. -->
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
 	</dict>
 </plist>
