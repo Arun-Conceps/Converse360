@@ -203,10 +203,14 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
     }
   }
 
+  /// Out of the wizard. QA-28: opened from a link there is nothing under
+  /// it to pop back to, and a bare pop() then threw; land on Campaigns.
+  void _leave() => context.canPop() ? context.pop() : context.go('/send');
+
   void _back() {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_step == 0) {
-      context.pop();
+      _leave();
     } else {
       setState(() => _step--);
     }
@@ -325,7 +329,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
             ? 'Campaign queued for $n contact${n == 1 ? '' : 's'}.'
             : 'Campaign queued.',
       );
-      context.pop();
+      _leave();
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message);
     } catch (_) {

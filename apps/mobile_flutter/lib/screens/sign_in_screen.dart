@@ -53,11 +53,24 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
     super.dispose();
   }
 
-  bool get _canSubmit =>
-      _email.text.trim().isNotEmpty && _password.text.isNotEmpty;
+  /// What stops sign-in, in words, or null when nothing does. QA-24: the
+  /// button used to sit greyed out with no reason given.
+  String? get _missing {
+    final noEmail = _email.text.trim().isEmpty, noPassword = _password.text.isEmpty;
+    if (noEmail && noPassword) return 'Enter your email and password.';
+    if (noEmail) return 'Enter your email address.';
+    if (noPassword) return 'Enter your password.';
+    return null;
+  }
 
   Future<void> _submit() async {
-    if (!_canSubmit || _busy) return;
+    if (_busy) return;
+    if (_missing case final why?) {
+      setState(() => _error = why);
+      HapticFeedback.mediumImpact();
+      _shake.forward(from: 0);
+      return;
+    }
     // QA-05: say "that is not an email" here, not after a round trip that
     // answers "Invalid login credentials" and sends them hunting for a typo
     // in the password.
@@ -336,7 +349,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
                 AppButton('Sign in',
                     primary: true,
                     loading: _busy,
-                    onPressed: _canSubmit ? _submit : null),
+                    onPressed: _submit),
               ),
               _stagger(
                 0.68,

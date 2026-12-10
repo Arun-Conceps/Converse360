@@ -224,7 +224,10 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
 
   Future<void> _send() async {
     final text = _reply.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty) {
+      toast(context, 'Type a reply first'); // QA-24: never a silent no-op
+      return;
+    }
     setState(() => _busy = true);
     try {
       await commentOnTicket(ref.read(apiProvider), widget.number, text);
