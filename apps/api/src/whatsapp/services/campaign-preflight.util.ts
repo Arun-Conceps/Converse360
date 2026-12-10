@@ -53,8 +53,14 @@ export function estimateCostMinor(
   return Math.max(0, recipients) * Math.max(0, rate);
 }
 
+/**
+ * "₹2.58" for rupees — the form the phone and web show every other amount
+ * in (mobile QA cycle 2, C2-22: Review read "INR 2.58" next to "₹2.58").
+ * Other currencies keep their code.
+ */
 export function formatMinor(minor: number, currency: string): string {
-  return `${currency} ${(minor / 100).toFixed(2)}`;
+  const amount = (minor / 100).toFixed(2);
+  return currency === 'INR' ? `₹${amount}` : `${currency} ${amount}`;
 }
 
 /**

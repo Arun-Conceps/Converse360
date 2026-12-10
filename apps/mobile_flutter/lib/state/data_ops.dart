@@ -331,28 +331,61 @@ class ResponseTimes {
   final String definition;
 }
 
+ResponseTimes _responseTimes(Map<String, dynamic> j, int days) => ResponseTimes(
+      days: (j['window_days'] as num?)?.toInt() ?? days,
+      targetMinutes: (j['target_minutes'] as num?)?.toInt() ?? 15,
+      turns: (j['turns'] as num?)?.toInt() ?? 0,
+      answered: (j['answered'] as num?)?.toInt() ?? 0,
+      waiting: (j['waiting'] as num?)?.toInt() ?? 0,
+      byBot: (j['answered_by_bot'] as num?)?.toInt() ?? 0,
+      medianMinutes: _num(j['median_minutes']),
+      avgMinutes: _num(j['avg_minutes']),
+      withinTargetPct: (j['within_target_pct'] as num?)?.toInt(),
+      byAgent: [
+        for (final a
+            in (j['by_agent'] as List? ?? []).cast<Map<String, dynamic>>())
+          AgentPace('${a['user_id']}', '${a['name']}',
+              (a['replies'] as num?)?.toInt() ?? 0, _num(a['median_minutes'])),
+      ],
+      definition: '${j['definition'] ?? ''}',
+    );
+
+/// The last [days] days up to now (Home).
 final responseTimesProvider =
     FutureProvider.autoDispose.family<ResponseTimes, int>((ref, days) async {
   ref.watch(accountIdProvider);
   final j = await _api(ref).request('GET', '/insights/response-times?days=$days')
       as Map<String, dynamic>;
-  return ResponseTimes(
-    days: (j['window_days'] as num?)?.toInt() ?? days,
-    targetMinutes: (j['target_minutes'] as num?)?.toInt() ?? 15,
-    turns: (j['turns'] as num?)?.toInt() ?? 0,
-    answered: (j['answered'] as num?)?.toInt() ?? 0,
-    waiting: (j['waiting'] as num?)?.toInt() ?? 0,
-    byBot: (j['answered_by_bot'] as num?)?.toInt() ?? 0,
-    medianMinutes: _num(j['median_minutes']),
-    avgMinutes: _num(j['avg_minutes']),
-    withinTargetPct: (j['within_target_pct'] as num?)?.toInt(),
-    byAgent: [
-      for (final a in (j['by_agent'] as List? ?? []).cast<Map<String, dynamic>>())
-        AgentPace('${a['user_id']}', '${a['name']}',
-            (a['replies'] as num?)?.toInt() ?? 0, _num(a['median_minutes'])),
-    ],
-    definition: '${j['definition'] ?? ''}',
-  );
+  return _responseTimes(j, days);
+});
+
+/// A calendar range, first and last day included (Analytics). C2-09: a
+/// custom range used to be approximated by "the last N days".
+typedef MetricsRange = ({DateTime first, DateTime last});
+
+/// The range as the phone's own local midnights, so a range in IST is not
+/// shifted by the server reading dates as UTC.
+String metricsRangeQuery(MetricsRange r) {
+  final since = DateTime(r.first.year, r.first.month, r.first.day);
+  final until = DateTime(r.last.year, r.last.month, r.last.day + 1);
+  String iso(DateTime t) => Uri.encodeQueryComponent(t.toUtc().toIso8601String());
+  return 'since=${iso(since)}&until=${iso(until)}';
+}
+
+int metricsRangeDays(MetricsRange r) =>
+    DateTime(r.last.year, r.last.month, r.last.day)
+        .difference(DateTime(r.first.year, r.first.month, r.first.day))
+        .inHours ~/
+        24 +
+    1;
+
+final responseTimesForRangeProvider = FutureProvider.autoDispose
+    .family<ResponseTimes, MetricsRange>((ref, r) async {
+  ref.watch(accountIdProvider);
+  final j = await _api(ref)
+      .request('GET', '/insights/response-times?${metricsRangeQuery(r)}')
+      as Map<String, dynamic>;
+  return _responseTimes(j, metricsRangeDays(r));
 });
 
 class AgentCsat {
@@ -375,24 +408,37 @@ class CsatSummary {
   final String definition;
 }
 
+CsatSummary _csat(Map<String, dynamic> j, int days) => CsatSummary(
+      (j['window_days'] as num?)?.toInt() ?? days,
+      (j['requested'] as num?)?.toInt() ?? 0,
+      (j['rated'] as num?)?.toInt() ?? 0,
+      _num(j['avg_score']),
+      (j['csat_pct'] as num?)?.toInt(),
+      [
+        for (final a
+            in (j['by_agent'] as List? ?? []).cast<Map<String, dynamic>>())
+          AgentCsat('${a['user_id']}', '${a['name']}',
+              (a['rated'] as num?)?.toInt() ?? 0,
+              (a['csat_pct'] as num?)?.toInt()),
+      ],
+      '${j['definition'] ?? ''}',
+    );
+
 final csatProvider =
     FutureProvider.autoDispose.family<CsatSummary, int>((ref, days) async {
   ref.watch(accountIdProvider);
   final j = await _api(ref).request('GET', '/insights/csat?days=$days')
       as Map<String, dynamic>;
-  return CsatSummary(
-    (j['window_days'] as num?)?.toInt() ?? days,
-    (j['requested'] as num?)?.toInt() ?? 0,
-    (j['rated'] as num?)?.toInt() ?? 0,
-    _num(j['avg_score']),
-    (j['csat_pct'] as num?)?.toInt(),
-    [
-      for (final a in (j['by_agent'] as List? ?? []).cast<Map<String, dynamic>>())
-        AgentCsat('${a['user_id']}', '${a['name']}',
-            (a['rated'] as num?)?.toInt() ?? 0, (a['csat_pct'] as num?)?.toInt()),
-    ],
-    '${j['definition'] ?? ''}',
-  );
+  return _csat(j, days);
+});
+
+final csatForRangeProvider = FutureProvider.autoDispose
+    .family<CsatSummary, MetricsRange>((ref, r) async {
+  ref.watch(accountIdProvider);
+  final j = await _api(ref)
+      .request('GET', '/insights/csat?${metricsRangeQuery(r)}')
+      as Map<String, dynamic>;
+  return _csat(j, metricsRangeDays(r));
 });
 
 /// Latest rating request of one conversation: null = never asked.

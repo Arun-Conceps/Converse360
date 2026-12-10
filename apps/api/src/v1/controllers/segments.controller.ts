@@ -22,6 +22,10 @@ import { ApiExceptionFilter } from '../utils/api-exception.filter';
 import { ok, okList, badRequest, notFound } from '../utils/respond.util';
 import { parseListParams } from '../utils/pagination.util';
 import { serializeContact } from '../utils/contacts.util';
+import {
+  normaliseSegmentFilter,
+  SegmentFilterError,
+} from '../../common/segments/segment-filter.util';
 
 interface SegmentRow {
   id: string;
@@ -126,7 +130,10 @@ export class SegmentsController {
         description: body?.description?.trim() || null,
         color: body?.color?.trim() || '#6366f1',
         kind,
-        filter: (kind === 'dynamic' ? (body?.filter ?? {}) : {}) as object,
+        filter:
+          kind === 'dynamic'
+            ? await this.cleanFilter(ctx.accountId, body?.filter)
+            : {},
       },
     });
     return ok(serializeSegment(row));
@@ -182,7 +189,7 @@ export class SegmentsController {
       if (existing.kind !== 'dynamic') {
         throw badRequest('Only a dynamic segment has a filter');
       }
-      data.filter = body.filter as object;
+      data.filter = await this.cleanFilter(ctx.accountId, body.filter);
     }
 
     const row = await this.prisma.contact_segments.update({
@@ -190,6 +197,25 @@ export class SegmentsController {
       data,
     });
     return ok(serializeSegment(row));
+  }
+
+  /** Tag names become ids; unknown or foreign tags are a 400 (C2-02). */
+  private async cleanFilter(
+    accountId: string,
+    filter: unknown,
+  ): Promise<object> {
+    try {
+      return await normaliseSegmentFilter(filter, {
+        listTags: () =>
+          this.prisma.tags.findMany({
+            where: { account_id: accountId },
+            select: { id: true, name: true },
+          }),
+      });
+    } catch (e) {
+      if (e instanceof SegmentFilterError) throw badRequest(e.message);
+      throw e;
+    }
   }
 
   @Delete(':id')

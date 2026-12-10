@@ -183,6 +183,12 @@ enum Objective {
 int? parseMoneyToMinor(String raw) {
   final t = raw.replaceAll(',', '').trim();
   if (t.isEmpty) return null;
+  // C2-12: a well-formed but huge amount is a size problem, not a format
+  // one — "Enter an amount like 1500" for 99999999999 told people to type
+  // what they had typed.
+  if (RegExp(r'^\d{11,}(\.\d{1,2})?$').hasMatch(t)) {
+    throw const FormatException('That is too large. The cap can be at most 9999999999.99');
+  }
   if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(t)) {
     throw const FormatException('Enter an amount like 1500 or 1500.50');
   }
@@ -193,6 +199,11 @@ int? parseMoneyToMinor(String raw) {
   if (minor < 1) throw const FormatException('The cap must be more than zero');
   return minor;
 }
+
+/// A Meta phone-number id of nothing but zeros is a placeholder, not a
+/// number anything can send from (C2-15).
+bool isPlaceholderId(String? id) =>
+    id != null && RegExp(r'^0+$').hasMatch(id.trim());
 
 String formatMinor(int minor, String currency) {
   final symbol = currency == 'INR' ? '₹' : '$currency ';

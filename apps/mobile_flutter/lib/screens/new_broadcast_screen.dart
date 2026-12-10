@@ -8,7 +8,9 @@ import '../core/broadcast_compose.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/broadcast_data.dart';
+import '../state/data_c2.dart' show whatsappHealthProvider;
 import '../state/data_more.dart';
+import '../state/data_ops.dart' show pendingApprovalsProvider;
 import '../ui/c2.dart';
 import '../ui/widgets.dart';
 
@@ -58,6 +60,9 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
   // Step 4
   DateTime? _when;
   bool _later = false;
+  /// C2-14: nothing is pre-selected. "Send now" used to be, so a campaign
+  /// went out immediately for anyone who tapped Continue without reading.
+  bool _whenChosen = false;
   final _cap = TextEditingController();
 
   // Step 5
@@ -109,6 +114,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
     2 => _template != null && variablesComplete(_keys, _fills),
     3 =>
       _capError == null &&
+          _whenChosen &&
           (!_later ||
               (_when != null &&
                   scheduleError(_when!, DateTime.now()) == null)),
@@ -129,7 +135,9 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
           ? 'Pick a template to continue.'
           : 'Fill in every variable in the template to continue.',
       3 => _capError ??
-          (_when == null
+          (!_whenChosen
+              ? 'Choose Send now or Schedule to continue.'
+              : _when == null
               ? 'Pick a date and time, or choose Send now.'
               : scheduleError(_when!, DateTime.now()) ??
                   'Check the schedule.'),
@@ -207,10 +215,46 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
   /// it to pop back to, and a bare pop() then threw; land on Campaigns.
   void _leave() => context.canPop() ? context.pop() : context.go('/send');
 
+  /// Anything typed or chosen that closing would lose.
+  bool get _dirty =>
+      _name.text.trim().isNotEmpty ||
+      _objective != null ||
+      _ids.isNotEmpty ||
+      _kind != AudienceKind.all ||
+      _template != null ||
+      _cap.text.trim().isNotEmpty ||
+      _whenChosen;
+
+  /// C2-13: closing a filled-in wizard asks first — it used to throw four
+  /// steps of work away on one tap, with no draft to come back to.
+  Future<void> _close() async {
+    if (!_dirty) {
+      _leave();
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard this campaign?'),
+        content: const Text(
+            'What you have entered is not saved. Nothing has been sent.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep editing')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Discard')),
+        ],
+      ),
+    );
+    if (discard == true && mounted) _leave();
+  }
+
   void _back() {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_step == 0) {
-      _leave();
+      _close();
     } else {
       setState(() => _step--);
     }
@@ -318,6 +362,9 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
           );
       final n = res is Map ? res['total_recipients'] : null;
       ref.invalidate(broadcastsProvider);
+      // C2-18: Home keeps the approval queue alive, so without this the
+      // submitter's own campaign was missing from it for up to 30 s.
+      ref.invalidate(pendingApprovalsProvider);
       if (!mounted) return;
       toast(
         context,
@@ -342,7 +389,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _step == 0,
+      canPop: _step == 0 && !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
@@ -455,7 +502,20 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
           decoration: cardDecoration(),
           child: Column(
             children: [
-              KeyValueRow('Phone number ID', p.senderPhoneId),
+              // C2-15: the number people recognise, not Meta's internal id
+              // (which on a placeholder config read "000000000000000").
+              KeyValueRow(
+                  'Number',
+                  ref.watch(whatsappHealthProvider).value?.phone ??
+                      'Not reported by WhatsApp'),
+              if (isPlaceholderId(p.senderPhoneId))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Callout(
+                      "This number's WhatsApp ID looks like a placeholder. "
+                      'Reconnect WhatsApp on the web before sending.',
+                      icon: Icons.error_outline),
+                ),
               KeyValueRow('Connection', _title(p.senderStatus)),
               KeyValueRow(
                 'Quality',
@@ -716,9 +776,12 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
           ButtonSegment(value: false, label: Text('Send now')),
           ButtonSegment(value: true, label: Text('Schedule')),
         ],
-        selected: {_later},
+        selected: _whenChosen ? {_later} : const <bool>{},
+        emptySelectionAllowed: true,
         showSelectedIcon: false,
         onSelectionChanged: (s) => setState(() {
+          if (s.isEmpty) return; // tapping the chosen one keeps it chosen
+          _whenChosen = true;
           _later = s.first;
           if (!_later) _when = null;
         }),

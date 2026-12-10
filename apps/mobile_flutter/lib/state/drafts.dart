@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'auth.dart';
 
 /// Unsent reply text, kept on the phone per conversation (C2.0 handoff
 /// A02: "Offline: draft locally if permitted; do not claim delivery until
@@ -27,19 +31,42 @@ Future<void> saveDraft(
 ) async {
   final p = await SharedPreferences.getInstance();
   final key = draftKey(accountId, conversationId);
+  final had = p.containsKey(key);
   if (text.trim().isEmpty) {
     await p.remove(key);
   } else {
     // A draft is a few sentences, not a document.
     await p.setString(key, text.length > 4000 ? text.substring(0, 4000) : text);
   }
+  if (had != p.containsKey(key)) draftsChanged.value++;
 }
+
+/// Bumped when a chat gains or loses a draft, so the inbox list can mark it.
+final draftsChanged = ValueNotifier<int>(0);
+
+/// Conversation ids in the active workspace that hold an unsent draft
+/// (C2-20: a draft nobody can see from the list is a draft forgotten).
+final draftConversationIdsProvider =
+    FutureProvider.autoDispose<Set<String>>((ref) async {
+  final accountId = ref.watch(accountIdProvider);
+  void bump() => ref.invalidateSelf();
+  draftsChanged.addListener(bump);
+  ref.onDispose(() => draftsChanged.removeListener(bump));
+  if (accountId == null) return const {};
+  final p = await SharedPreferences.getInstance();
+  final prefix = '$_prefix$accountId.';
+  return {
+    for (final k in p.getKeys())
+      if (k.startsWith(prefix)) k.substring(prefix.length)
+  };
+});
 
 Future<void> clearAllDrafts() async {
   final p = await SharedPreferences.getInstance();
   for (final k in p.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
     await p.remove(k);
   }
+  draftsChanged.value++;
 }
 
 /// Saves at most once per [delay] while typing.

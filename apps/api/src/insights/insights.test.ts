@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summariseCsat, windowDays } from './insights.service';
+import { metricsWindow, summariseCsat, windowDays } from './insights.service';
 import { needsApproval } from '../whatsapp/services/dashboard-broadcast.service';
 
 describe('windowDays', () => {
@@ -53,5 +53,54 @@ describe('needsApproval spend threshold (migration 113)', () => {
   });
   it('lets a campaign at or under the threshold through', () => {
     expect(needsApproval(policy, 'agent', 1000)).toBe(false);
+  });
+});
+
+describe('metricsWindow (C2-09: service quality follows a custom range)', () => {
+  const now = new Date('2026-12-10T09:00:00Z');
+
+  it('uses from/to, with `to` inclusive', () => {
+    const w = metricsWindow({ from: '2026-11-01', to: '2026-11-30' }, 7, now);
+    expect(w.since.toISOString()).toBe('2026-11-01T00:00:00.000Z');
+    expect(w.until.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    expect(w.days).toBe(30);
+  });
+
+  it('never ends after now', () => {
+    const w = metricsWindow({ from: '2026-12-01', to: '2026-12-31' }, 7, now);
+    expect(w.until).toEqual(now);
+  });
+
+  it('falls back to days when the range is missing, malformed or reversed', () => {
+    for (const q of [
+      { days: '30' },
+      { from: '2026-13-45', to: '2026-12-01', days: '30' },
+      { from: '2026-12-05', to: '2026-12-01', days: '30' },
+    ]) {
+      const w = metricsWindow(q, 7, now);
+      expect(w.days).toBe(30);
+      expect(w.until).toEqual(now);
+    }
+  });
+
+  it('prefers since/until instants (the phone local midnights)', () => {
+    const w = metricsWindow(
+      {
+        since: '2026-10-31T18:30:00.000Z',
+        until: '2026-11-30T18:30:00.000Z',
+        from: '2020-01-01',
+        to: '2020-01-02',
+      },
+      7,
+      now,
+    );
+    expect(w.since.toISOString()).toBe('2026-10-31T18:30:00.000Z');
+    expect(w.until.toISOString()).toBe('2026-11-30T18:30:00.000Z');
+    expect(w.days).toBe(30);
+  });
+
+  it('caps a range at 366 days', () => {
+    const w = metricsWindow({ from: '2020-01-01', to: '2026-12-01' }, 7, now);
+    expect(w.until.getTime() - w.since.getTime()).toBe(366 * 86_400_000);
   });
 });

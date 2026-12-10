@@ -26,6 +26,18 @@ String roleLabel(String role) => switch (role) {
       _ => role,
     };
 
+/// The label a member is known by (C2-23). An AGENT holding the campaign
+/// grants works in the Campaign view and was badged "Agent" everywhere.
+String memberRoleLabel(String role, Iterable<String> capabilities) {
+  if (role != 'agent') return roleLabel(role);
+  final manager = capabilities.contains('campaign_manager');
+  final approver = capabilities.contains('campaign_approver');
+  if (manager && approver) return 'Campaign Manager · Approver';
+  if (manager) return 'Campaign Manager';
+  if (approver) return 'Campaign Approver';
+  return 'Agent';
+}
+
 bool isAdminRole(String? role) => role == 'owner' || role == 'admin';
 
 /// Scrolling page body with pull-to-refresh.
@@ -87,7 +99,16 @@ class Kpi extends StatelessWidget {
   final IconData? icon;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) => Semantics(
+        // C2-04: one node a screen reader reads as "Median first response:
+        // 4 min", rather than nothing at all.
+        container: true,
+        button: onTap != null,
+        label: value == null
+            ? '$label: loading'
+            : '$label: $value${hint == null ? '' : '. $hint'}',
+        excludeSemantics: true,
+        child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -130,6 +151,7 @@ class Kpi extends StatelessWidget {
             ),
           ),
         ),
+      ),
       );
 }
 
@@ -151,7 +173,14 @@ class Bars extends StatelessWidget {
   Widget build(BuildContext context) {
     final maxV = values.fold<num>(0, (a, b) => b > a ? b : a);
     final top = maxV == 0 ? -1 : values.indexOf(maxV);
-    return SizedBox(
+    // C2-04: the chart is read as its numbers, one "label: value" each.
+    return Semantics(
+      container: true,
+      label: [
+        for (var i = 0; i < values.length; i++) '${labels[i]}: ${fmtInt(values[i])}'
+      ].join(', '),
+      excludeSemantics: true,
+      child: SizedBox(
       height: height,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -185,6 +214,7 @@ class Bars extends StatelessWidget {
             ),
         ],
       ),
+    ),
     );
   }
 }

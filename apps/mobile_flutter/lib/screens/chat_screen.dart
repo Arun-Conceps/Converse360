@@ -406,7 +406,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   Future<void> _pickAssignee() async {
-    final members = await ref.read(membersProvider.future);
+    final members = (await ref.read(membersProvider.future))
+        .where((m) => m.takesChats)
+        .toList();
     if (!mounted) return;
     final chosen = await showModalBottomSheet<String>(
       context: context,
@@ -681,7 +683,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           color: inputEnabled ? C.accent : C.muted.withValues(alpha: 0.45)),
                     ),
                   Expanded(
-                    child: TextField(
+                    // C2-16: named, not just hinted.
+                    child: Semantics(
+                      label: _mode == _Mode.note ? 'Internal note' : 'Message',
+                      textField: true,
+                      child: TextField(
                       controller: _text,
                       enabled: inputEnabled,
                       minLines: 1,
@@ -708,6 +714,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             borderRadius: BorderRadius.circular(22),
                             borderSide: BorderSide(color: C.line)),
                       ),
+                    ),
                     ),
                   ),
                   IconButton.filled(

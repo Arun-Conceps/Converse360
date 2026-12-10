@@ -18,9 +18,12 @@ final membersProvider =
     FutureProvider.autoDispose<List<TeamMember>>((ref) async {
   final accountId = ref.watch(accountIdProvider);
   if (accountId == null) return const [];
-  final members =
-      await sb.from('account_members').select('user_id').eq('account_id', accountId);
-  final ids = members.map((m) => m['user_id'] as String).toList();
+  final members = await sb
+      .from('account_members')
+      .select('user_id, role, capabilities, suspended_at')
+      .eq('account_id', accountId);
+  final byId = {for (final m in members) m['user_id'] as String: m};
+  final ids = byId.keys.toList();
   if (ids.isEmpty) return const [];
   final profiles = await sb
       .from('profiles')
@@ -28,10 +31,18 @@ final membersProvider =
       .inFilter('user_id', ids)
       .order('full_name');
   return profiles
-      .map((p) => TeamMember(
-          userId: p['user_id'] as String,
-          fullName: p['full_name'] as String?,
-          email: p['email'] as String?))
+      .map((p) {
+        final m = byId[p['user_id']] ?? const {};
+        return TeamMember(
+            userId: p['user_id'] as String,
+            fullName: p['full_name'] as String?,
+            email: p['email'] as String?,
+            role: (m['role'] as String?) ?? 'agent',
+            capabilities: [
+              for (final c in (m['capabilities'] as List? ?? const [])) '$c'
+            ],
+            suspended: m['suspended_at'] != null);
+      })
       .toList();
 });
 
@@ -117,21 +128,25 @@ Future<void> setConversationStatus(String accountId, String id, String status) =
 Future<void> setConversationPriority(String accountId, String id, String priority) =>
     sb.from('conversations').update({'priority': priority}).eq('account_id', accountId).eq('id', id);
 
-/// Migration 117. Null returns the chat to the shared queue. The UPDATE
-/// policy lets an agent move a chat OUT of their own view (a transfer).
+/// Migration 117/119. Null returns the chat to the shared queue. A transfer
+/// goes through `transfer_conversation`: a plain UPDATE cannot move a chat
+/// out of the caller's own view, because Postgres applies the SELECT policy
+/// to the new row too (C2-07). [accountId] is kept for call-site symmetry;
+/// the RPC resolves the workspace from the chat itself.
 Future<void> setConversationDepartment(
         String accountId, String id, String? departmentId) =>
-    sb
-        .from('conversations')
-        .update({'department_id': departmentId})
-        .eq('account_id', accountId)
-        .eq('id', id);
+    sb.rpc('transfer_conversation', params: {
+      'p_conversation_id': id,
+      'p_set_department': true,
+      'p_department_id': departmentId,
+    });
 
-Future<void> assignConversation(String accountId, String id, String? userId) => sb
-    .from('conversations')
-    .update({'assigned_agent_id': userId})
-    .eq('account_id', accountId)
-    .eq('id', id);
+Future<void> assignConversation(String accountId, String id, String? userId) =>
+    sb.rpc('transfer_conversation', params: {
+      'p_conversation_id': id,
+      'p_set_assignee': true,
+      'p_assignee_id': userId,
+    });
 
 // ---- deals -----------------------------------------------------------------
 

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/api.dart';
 import 'auth.dart';
 import 'data.dart';
+import 'data_ops.dart' show ResponseTimes, CsatSummary;
 
 // Data for the C2.0 role workspaces. Two sources, chosen per table:
 // - apps/api for anything with a role rule or a secret next to it (members
@@ -627,7 +628,11 @@ List<Bar> trendBuckets(DateSpan span, List<DateTime> created) {
 }
 
 /// The figures as CSV, for M03's export. Every row says what it counts.
-String analyticsCsv(Analytics a, Map<String, String> agentNames) {
+///
+/// C2-08: service quality (response time, CSAT) is part of the export when
+/// it has loaded — it was on screen and missing from the file.
+String analyticsCsv(Analytics a, Map<String, String> agentNames,
+    {ResponseTimes? rt, CsatSummary? csat}) {
   String q(String v) => '"${v.replaceAll('"', '""')}"';
   String d(DateTime t) =>
       '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
@@ -649,6 +654,28 @@ String analyticsCsv(Analytics a, Map<String, String> agentNames) {
   }
   for (final b in a.trend) {
     out.writeln('trend,${q(b.label)},${b.value}');
+  }
+  String n(num? v) => v == null ? '' : '$v';
+  if (rt != null) {
+    out
+      ..writeln('service quality,customer turns started,${rt.turns}')
+      ..writeln('service quality,turns answered,${rt.answered}')
+      ..writeln('service quality,unanswered in this period,${rt.waiting}')
+      ..writeln('service quality,answered first by AI agent,${rt.byBot}')
+      ..writeln('service quality,median first response (minutes),${n(rt.medianMinutes)}')
+      ..writeln('service quality,average first response (minutes),${n(rt.avgMinutes)}')
+      ..writeln('service quality,answered within ${rt.targetMinutes} min (%),${n(rt.withinTargetPct)}');
+    for (final p in rt.byAgent) {
+      out.writeln(
+          'response time by teammate,${q(p.name)},${n(p.medianMinutes)}');
+    }
+  }
+  if (csat != null) {
+    out
+      ..writeln('csat,ratings requested,${csat.requested}')
+      ..writeln('csat,ratings received,${csat.rated}')
+      ..writeln('csat,average score (1-5),${n(csat.avgScore)}')
+      ..writeln('csat,satisfied (%),${n(csat.csatPct)}');
   }
   return out.toString();
 }

@@ -7,6 +7,8 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/data.dart';
+import '../state/data_c2.dart';
+import '../state/drafts.dart';
 import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
 
@@ -37,27 +39,30 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final convs = ref.watch(conversationsProvider);
+    final drafts = ref.watch(draftConversationIdsProvider).value ?? const {};
+    final depts = {
+      for (final d in ref.watch(departmentsProvider).value ?? const <Department>[])
+        d.id: d.name
+    };
+    // C2-05: in landscape a fixed search box, chip row and app bar left room
+    // for about half a chat. There, they scroll away with the list.
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Inbox'),
-          if (auth.workspace != null)
-            Text(auth.workspace!.name,
-                style: TextStyle(
-                    fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
-        ]),
-        actions: bellActions,
-      ),
-      body: Column(children: [
-        SearchField(
-            hint: 'Search chats', onChanged: (v) => setState(() => _q = v)),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-          child: Row(spacing: 6, children: [
-            for (final f in InboxFilter.values)
-              ChoiceChip(
+    final header = <Widget>[
+      SearchField(
+          hint: 'Search chats', onChanged: (v) => setState(() => _q = v)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        // C2-17: a Wrap, not a horizontal scroller — on a 320 dp phone the
+        // scroller hid "Priority" past the edge with nothing hinting at it.
+        child: Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final f in InboxFilter.values)
+            Semantics(
+              // C2-16: the selected filter is announced as selected.
+              selected: _filter == f,
+              button: true,
+              child: ChoiceChip(
                 label: Text(_filterLabel[f]!),
                 selected: _filter == f,
                 onSelected: (_) => setState(() => _filter = f),
@@ -66,65 +71,118 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 labelStyle: TextStyle(
                     fontSize: 12.5,
                     color: _filter == f ? C.onAccent : C.muted,
-                    fontWeight: _filter == f ? FontWeight.w700 : FontWeight.w500),
+                    fontWeight:
+                        _filter == f ? FontWeight.w700 : FontWeight.w500),
                 showCheckmark: false,
                 shape: StadiumBorder(side: BorderSide(color: C.line)),
               ),
+            ),
+        ]),
+      ),
+      const Divider(),
+    ];
+
+    Widget list(List<Widget> lead, Widget Function() body) => convs.when(
+          loading: () => ListView(children: [
+            ...lead,
+            const Padding(
+                padding: EdgeInsets.only(top: 60),
+                child: Center(child: CircularProgressIndicator())),
           ]),
-        ),
-        const Divider(),
-        Expanded(
-          child: convs.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => EmptyState('Could not load chats', hint: '$e'),
-            data: (all) {
-              final needle = _q.trim().toLowerCase();
-              final rows = pinUrgent(all
-                  .where((c) =>
-                      matchesFilter(c, _filter, auth.userId ?? '') &&
-                      (needle.isEmpty ||
-                          '${contactName(c.contact)} ${c.lastMessageText ?? ''}'
-                              .toLowerCase()
-                              .contains(needle)))
-                  .toList());
-              return RefreshIndicator(
-                onRefresh: () async => ref.refresh(conversationsProvider.future),
-                child: rows.isEmpty
-                    // QA-18: say what produced the empty list — the search,
-                    // the filter, or both.
-                    ? ListView(children: [
-                        const SizedBox(height: 80),
-                        needle.isNotEmpty
-                            ? EmptyState('No chats match "${_q.trim()}"',
-                                hint: _filter == InboxFilter.all
-                                    ? 'Check the spelling, or search by another name or word.'
-                                    : 'Only ${_filterLabel[_filter]} chats were searched. Try All.')
-                            : EmptyState('No ${_filterLabel[_filter]!.toLowerCase()} chats',
-                                hint: _filter == InboxFilter.all
-                                    ? 'New conversations show up here.'
-                                    : 'Try another filter.'),
-                      ])
-                    : ListView.builder(
-                        itemCount: rows.length,
-                        itemBuilder: (_, i) => _ConversationTile(rows[i]),
-                      ),
-              );
-            },
-          ),
-        ),
-      ]),
+          error: (e, _) => ListView(children: [
+            ...lead,
+            EmptyState('Could not load chats', hint: '$e'),
+          ]),
+          data: (_) => body(),
+        );
+
+    final content = list(landscape ? header : const [], () {
+      final all = convs.value!;
+      final needle = _q.trim().toLowerCase();
+      final rows = pinUrgent(all
+          .where((c) =>
+              matchesFilter(c, _filter, auth.userId ?? '') &&
+              (needle.isEmpty ||
+                  '${contactName(c.contact)} ${c.lastMessageText ?? ''}'
+                      .toLowerCase()
+                      .contains(needle)))
+          .toList());
+      final lead = landscape ? header : const <Widget>[];
+      return RefreshIndicator(
+        onRefresh: () async => ref.refresh(conversationsProvider.future),
+        child: rows.isEmpty
+            // QA-18: say what produced the empty list — the search,
+            // the filter, or both.
+            ? ListView(children: [
+                ...lead,
+                const SizedBox(height: 80),
+                needle.isNotEmpty
+                    ? EmptyState('No chats match "${_q.trim()}"',
+                        hint: _filter == InboxFilter.all
+                            ? 'Check the spelling, or search by another name or word.'
+                            : 'Only ${_filterLabel[_filter]} chats were searched. Try All.')
+                    : EmptyState('No ${_filterLabel[_filter]!.toLowerCase()} chats',
+                        hint: _filter == InboxFilter.all
+                            ? 'New conversations show up here.'
+                            : 'Try another filter.'),
+              ])
+            : ListView.builder(
+                itemCount: lead.length + rows.length,
+                itemBuilder: (_, i) => i < lead.length
+                    ? lead[i]
+                    : _ConversationTile(rows[i - lead.length],
+                        hasDraft: drafts.contains(rows[i - lead.length].id),
+                        department:
+                            depts[rows[i - lead.length].departmentId]),
+              ),
+      );
+    });
+
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: landscape ? 44 : null,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Inbox'),
+          if (auth.workspace != null && !landscape)
+            Text(auth.workspace!.name,
+                style: TextStyle(
+                    fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
+        ]),
+        actions: bellActions,
+      ),
+      body: landscape
+          ? content
+          : Column(children: [...header, Expanded(child: content)]),
     );
   }
 }
 
 class _ConversationTile extends StatelessWidget {
-  const _ConversationTile(this.c);
+  const _ConversationTile(this.c, {this.hasDraft = false, this.department});
   final Conversation c;
+  final bool hasDraft;
+  final String? department;
 
   @override
   Widget build(BuildContext context) {
     final name = contactName(c.contact);
-    return InkWell(
+    // C2-16: one spoken summary per row instead of an unlabelled image.
+    final spoken = [
+      name,
+      if (c.unreadCount > 0) '${c.unreadCount} unread',
+      if (c.priority != 'normal') '${priorityLabel(c.priority)} priority',
+      if (hasDraft) 'draft',
+      _channelLabel[c.channel]!,
+      ?department,
+      if (c.isClosed) 'closed',
+      c.lastMessageText ?? 'No messages yet',
+      relativeTime(c.lastMessageAt),
+    ].join(', ');
+    return Semantics(
+      label: spoken,
+      button: true,
+      excludeSemantics: true,
+      child: InkWell(
       onTap: () {
         // Coming back must not re-focus the search box (QA-22).
         FocusManager.instance.primaryFocus?.unfocus();
@@ -170,9 +228,17 @@ class _ConversationTile extends StatelessWidget {
               const SizedBox(height: 2),
               Wrap(spacing: 4, children: [
                 Pill(_channelLabel[c.channel]!),
-                if (isHighPriority(c.priority))
+                // C2-20: every non-normal level is marked, Low included.
+                if (c.priority != 'normal')
                   Pill(priorityLabel(c.priority),
-                      tone: c.priority == 'urgent' ? PillTone.bad : PillTone.warn),
+                      tone: c.priority == 'urgent'
+                          ? PillTone.bad
+                          : isHighPriority(c.priority)
+                              ? PillTone.warn
+                              : PillTone.plain),
+                if (hasDraft) const Pill('Draft', tone: PillTone.ok),
+                // C2-11: where the chat is routed.
+                if (department != null) Pill(department!),
                 if (!isReplyWindowOpen(c)) const Pill('Window closed', tone: PillTone.warn),
                 if (c.isClosed) const Pill('Closed'),
               ]),
@@ -180,6 +246,7 @@ class _ConversationTile extends StatelessWidget {
           ),
         ]),
       ),
+    ),
     );
   }
 }

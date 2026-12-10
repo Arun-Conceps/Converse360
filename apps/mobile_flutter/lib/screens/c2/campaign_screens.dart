@@ -441,6 +441,36 @@ class ApprovalsScreen extends ConsumerWidget {
     }
   }
 
+  /// C2-18: the submitter can take back a campaign nobody has decided on.
+  /// It is the cancel route, which logs a "cancelled" approval event.
+  Future<void> _withdraw(BuildContext context, WidgetRef ref, PendingCampaign p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Withdraw “${p.name}”?'),
+        content: const Text(
+            'It leaves the approval queue and is cancelled. Nothing was sent.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Withdraw')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref
+          .read(apiProvider)
+          .request('POST', '/whatsapp/broadcasts/${p.id}/cancel');
+      ref.invalidate(pendingApprovalsProvider);
+      ref.invalidate(broadcastsProvider);
+      if (context.mounted) toast(context, 'Withdrawn');
+    } on ApiException catch (e) {
+      if (context.mounted) toast(context, e.message);
+    }
+  }
+
   Future<void> _pickMode(BuildContext context, WidgetRef ref, String current) async {
     final chosen = await showModalBottomSheet<String>(
       context: context,
@@ -690,7 +720,21 @@ class ApprovalsScreen extends ConsumerWidget {
                             KeyValueRow('Send', p.scheduledAt == null
                                 ? 'As soon as approved'
                                 : fmtDate(p.scheduledAt)),
-                            if (canApprove)
+                            if (p.submittedById == me &&
+                                (!canApprove || mode.value == 'everyone'))
+                              // Your own, and you may not approve it: say so
+                              // and offer the way back.
+                              Row(spacing: 10, children: [
+                                Expanded(
+                                  child: Text('Waiting for another approver.',
+                                      style: TextStyle(color: C.muted, fontSize: 12)),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _withdraw(context, ref, p),
+                                  child: const Text('Withdraw'),
+                                ),
+                              ])
+                            else if (canApprove)
                               Row(spacing: 10, children: [
                                 Expanded(
                                   child: OutlinedButton(

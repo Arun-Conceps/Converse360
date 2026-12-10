@@ -31,9 +31,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   Period? period = Period.week;
   DateSpan span = Period.week.span();
 
-  /// Service-quality figures look back N days from now; a custom range in
-  /// the past is shown with its own "last N days" label rather than faked.
-  int get _days => span.days.clamp(1, 365);
+  /// The range as first and last day, for the service-quality calls.
+  MetricsRange get _range =>
+      (first: span.start, last: span.end.subtract(const Duration(days: 1)));
 
   Future<void> _pickCustom() async {
     final now = DateTime.now();
@@ -55,7 +55,9 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   }
 
   Future<void> _export(Analytics a, Map<String, String> names) async {
-    final csv = analyticsCsv(a, names);
+    final csv = analyticsCsv(a, names,
+        rt: ref.read(responseTimesForRangeProvider(_range)).value,
+        csat: ref.read(csatForRangeProvider(_range)).value);
     String d(DateTime t) =>
         '${t.year}${t.month.toString().padLeft(2, '0')}${t.day.toString().padLeft(2, '0')}';
     final file = XFile.fromData(
@@ -101,9 +103,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       ),
       body: TabPage(
         onRefresh: () {
-          final d = _days;
-          ref.invalidate(responseTimesProvider(d));
-          ref.invalidate(csatProvider(d < 30 ? 30 : d));
+          ref.invalidate(responseTimesForRangeProvider(_range));
+          ref.invalidate(csatForRangeProvider(_range));
           return ref.refresh(analyticsProvider(span).future);
         },
         children: [
@@ -193,13 +194,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                     fontWeight: FontWeight.w800, fontSize: 16)),
                           ),
                       ]),
-                if (period == null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Callout(
-                        'Service quality below covers the last $_days days up to today, not the custom range.'),
-                  ),
-                ServiceQualitySection(_days),
+                ServiceQualitySection(_range, span.label),
                 const SizedBox(height: 14),
                 const Callout(
                     'Volume figures count conversations started in the selected '

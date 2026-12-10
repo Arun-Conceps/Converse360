@@ -35,6 +35,75 @@ export function windowDays(raw: unknown, fallback = 7): number {
   return Math.min(Math.round(n), 90);
 }
 
+/** A metrics window: [since, until). */
+export interface MetricsWindow {
+  since: Date;
+  until: Date;
+  days: number;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * Pure: the window a request asks for. `from`/`to` (YYYY-MM-DD, `to`
+ * inclusive) win over `days`, so a custom range on the phone's Analytics
+ * screen gets the same window for service quality as for every other
+ * figure (mobile QA cycle 2, C2-09 — CSAT said "(30 d)" under a custom
+ * range). Dates are read as UTC midnights; the phone sends the dates it
+ * shows. `since`/`until` (ISO instants, `until` exclusive) take priority:
+ * the phone sends its own local midnights. A range ends no later than now
+ * and spans at most 366 days.
+ */
+export function metricsWindow(
+  q: {
+    days?: unknown;
+    from?: unknown;
+    to?: unknown;
+    since?: unknown;
+    until?: unknown;
+  },
+  fallbackDays: number,
+  now = new Date(),
+): MetricsWindow {
+  const date = (v: unknown): Date | null => {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+    const d = new Date(`${v}T00:00:00Z`);
+    return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v
+      ? null
+      : d;
+  };
+  const instant = (v: unknown): Date | null => {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(v)) return null;
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+  // Instants win: the phone sends its own local midnights, so a range in
+  // IST is not shifted by five and a half hours.
+  let since = instant(q.since);
+  let until = instant(q.until);
+  if (!since || !until) {
+    const from = date(q.from);
+    const to = date(q.to);
+    since = from;
+    until = to ? new Date(to.getTime() + DAY) : null;
+  }
+  if (since && until && since < until) {
+    if (until > now) until = now;
+    if (until.getTime() - since.getTime() > 366 * DAY) {
+      since = new Date(until.getTime() - 366 * DAY);
+    }
+    if (since < until) {
+      const days = Math.max(
+        1,
+        Math.ceil((until.getTime() - since.getTime()) / DAY),
+      );
+      return { since, until, days };
+    }
+  }
+  const days = windowDays(q.days, fallbackDays);
+  return { since: new Date(now.getTime() - days * DAY), until: now, days };
+}
+
 /** Pure: CSAT summary from scores (1..5). "Satisfied" = 4 or 5. */
 export function summariseCsat(scores: number[]) {
   const rated = scores.length;
@@ -74,8 +143,8 @@ export class InsightsService {
     );
   }
 
-  async responseTimes(accountId: string, days: number) {
-    const since = new Date(Date.now() - days * 86_400_000);
+  async responseTimes(accountId: string, w: MetricsWindow) {
+    const { since, until, days } = w;
     // Look back one extra day so the turn that STARTS at the window edge
     // still sees the message before it.
     const lookback = new Date(since.getTime() - 86_400_000);
@@ -96,6 +165,7 @@ export class InsightsService {
           JOIN conversations c ON c.id = x.conversation_id
          WHERE c.account_id = ${accountId}::uuid
            AND x.created_at >= ${lookback}
+           AND x.created_at < ${until}
            AND x.deleted_at IS NULL
       ),
       turns AS (
@@ -155,6 +225,8 @@ export class InsightsService {
 
     return {
       window_days: days,
+      window_from: since.toISOString(),
+      window_to: until.toISOString(),
       target_minutes: RESPONSE_TARGET_MINUTES,
       turns: rows.length,
       answered: minutes.length,
@@ -181,10 +253,13 @@ export class InsightsService {
     };
   }
 
-  async csat(accountId: string, days: number) {
-    const since = new Date(Date.now() - days * 86_400_000);
+  async csat(accountId: string, w: MetricsWindow) {
+    const { since, until, days } = w;
     const rows = await this.prisma.conversation_csat.findMany({
-      where: { account_id: accountId, requested_at: { gte: since } },
+      where: {
+        account_id: accountId,
+        requested_at: { gte: since, lt: until },
+      },
       select: { score: true, agent_user_id: true },
     });
     const scored = rows.filter((r) => r.score != null);
@@ -198,6 +273,8 @@ export class InsightsService {
     const nameOf = await this.names([...perAgent.keys()]);
     return {
       window_days: days,
+      window_from: since.toISOString(),
+      window_to: until.toISOString(),
       requested: rows.length,
       ...summariseCsat(scored.map((r) => r.score!)),
       by_agent: [...perAgent.entries()].map(([userId, xs]) => ({

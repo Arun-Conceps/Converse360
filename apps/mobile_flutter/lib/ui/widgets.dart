@@ -220,7 +220,11 @@ class SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(10),
-        child: TextField(
+        // C2-16: a hint is not a name; TalkBack announced "edit box".
+        child: Semantics(
+          label: hint,
+          textField: true,
+          child: TextField(
           onChanged: onChanged,
           autofillHints: null,
           autocorrect: false,
@@ -233,6 +237,7 @@ class SearchField extends StatelessWidget {
               hintText: hint,
               isDense: true,
               prefixIcon: const Icon(Icons.search, size: 20)),
+        ),
         ),
       );
 }

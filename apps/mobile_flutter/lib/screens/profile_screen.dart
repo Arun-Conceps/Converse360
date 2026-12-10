@@ -288,7 +288,9 @@ class FingerprintCard extends ConsumerWidget {
 
     return Container(
       decoration: cardDecoration(radius: 22),
-      child: ListTile(
+      // C2-16: one node, so the switch is announced with its name.
+      child: MergeSemantics(
+        child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         leading: Icon(Icons.fingerprint, color: C.accent, size: 30),
         title: const Text(
@@ -303,6 +305,7 @@ class FingerprintCard extends ConsumerWidget {
           onChanged: toggle,
         ),
         onTap: () => toggle(!on),
+      ),
       ),
     );
   }

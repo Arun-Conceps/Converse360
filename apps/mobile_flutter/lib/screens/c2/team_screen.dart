@@ -311,9 +311,14 @@ class MemberRow extends ConsumerWidget {
         ]),
         title: member.name,
         subtitle:
-            '${roleLabel(member.role)}${department == null ? '' : ' · $department'} · ${member.suspended ? 'Suspended' : availabilityLabels[shown] ?? shown} · ${load?.open ?? 0} open · ${load?.total ?? 0} handled',
+            // C2-21: "handled" counted chats still open, so a chat assigned
+            // a second ago showed as handled. Resolved = closed.
+            '${memberRoleLabel(member.role, member.capabilities)}${department == null ? '' : ' · $department'} · ${member.suspended ? 'Suspended' : availabilityLabels[shown] ?? shown} · ${load?.open ?? 0} open · ${(load?.total ?? 0) - (load?.open ?? 0)} resolved',
         onTap: onTap,
-        trailing: Pill(member.suspended ? 'Suspended' : roleLabel(member.role),
+        trailing: Pill(
+            member.suspended
+                ? 'Suspended'
+                : memberRoleLabel(member.role, member.capabilities),
             tone: member.suspended
                 ? PillTone.plain
                 : member.role == 'owner' || member.role == 'admin'
@@ -705,12 +710,17 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
               label: Text(inboxScopeLabel(s)),
               selected: m.inboxScope == s,
               selectedColor: C.accentSoft,
+              // C2-16: the chosen chip stays ENABLED (a no-op tap) — a
+              // disabled chip drops out of TalkBack, so the current choice
+              // was the one thing a screen reader could not find.
               onSelected: _busy ||
-                      m.inboxScope == s ||
                       (s == 'department' && m.departmentId == null)
                   ? null
-                  : (_) => _setScope({'inbox_scope': s},
-                      '${m.name} now sees: ${inboxScopeLabel(s).toLowerCase()}'),
+                  : (_) {
+                      if (m.inboxScope == s) return;
+                      _setScope({'inbox_scope': s},
+                          '${m.name} now sees: ${inboxScopeLabel(s).toLowerCase()}');
+                    },
             ),
         ]),
         const SizedBox(height: 6),
@@ -744,7 +754,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
         ),
       ]),
       const Divider(height: 26),
-      KeyValueRow('Role', roleLabel(m.role)),
+      KeyValueRow('Role', memberRoleLabel(m.role, m.capabilities)),
       KeyValueRow('Status', m.suspended
           ? 'Suspended since ${fmtDate(m.suspendedAt)}'
           : availabilityLabels[shownAvailabilityOf(m.availability,
@@ -752,7 +762,9 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
                   suspended: m.suspended)] ??
               m.availability),
       KeyValueRow('Open conversations', '${load?.open ?? 0}'),
-      KeyValueRow('Conversations handled', '${load?.total ?? 0}'),
+      KeyValueRow('Open conversations', '${load?.open ?? 0}'),
+      KeyValueRow('Resolved conversations',
+          '${(load?.total ?? 0) - (load?.open ?? 0)}'),
       KeyValueRow('Joined', fmtDate(m.joinedAt)),
       const SizedBox(height: 10),
       if (editable) ...[
@@ -765,7 +777,11 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
               label: Text(roleLabel(r)),
               selected: m.role == r,
               selectedColor: C.accentSoft,
-              onSelected: _busy || m.role == r ? null : (_) => _setRole(r),
+              onSelected: _busy
+                  ? null
+                  : (_) {
+                      if (m.role != r) _setRole(r);
+                    },
             ),
         ]),
         // Handoff permission matrix: an Agent gets campaign access only

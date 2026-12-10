@@ -1050,6 +1050,12 @@ API-only, account-scoped by hand (Prisma bypasses RLS).
   `canSeeConversation` is a MIRROR of the SQL function, pinned by a table
   test. Change one, change both. Routes: `account/departments` CRUD (admin,
   audited) and `PUT account/members/:id/scope`.
+  ⚠️ **119: the scope reaches CONTACTS and notes** (`can_see_contact()`,
+  derived from conversations) — a scoped agent read a hidden chat's contact
+  and internal notes from the Contacts tab (QA C2-01). ⚠️ **And a transfer
+  is an RPC, not an UPDATE** (`transfer_conversation`): Postgres applies the
+  SELECT policy to the NEW row of any UPDATE with a WHERE clause, so 117's
+  looser `WITH CHECK` never let an agent move a chat out of their own view.
 - **Payment history (118).** `billing_payments` is a RECEIPT of money that
   arrived for a plan, written by all four "money arrived ⇒ active" paths
   (confirm-payment, the Razorpay order webhook, autopay

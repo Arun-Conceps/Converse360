@@ -5,10 +5,31 @@ DateTime? _d(Object? v) => v is String ? DateTime.tryParse(v) : null;
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 
 class TeamMember {
-  const TeamMember({required this.userId, this.fullName, this.email});
+  const TeamMember(
+      {required this.userId,
+      this.fullName,
+      this.email,
+      this.role = 'agent',
+      this.capabilities = const [],
+      this.suspended = false});
   final String userId;
   final String? fullName;
   final String? email;
+  final String role;
+  final List<String> capabilities;
+  final bool suspended;
+
+  /// Someone a chat can be handed to (C2-19). Not a viewer (read-only), not
+  /// a suspended member, and not an agent holding the campaign grants — that
+  /// login works in the Campaign view and has no Inbox on the phone, so a
+  /// chat assigned to them sat unanswered.
+  bool get takesChats =>
+      !suspended &&
+      (role == 'owner' ||
+          role == 'admin' ||
+          (role == 'agent' &&
+              !capabilities.contains('campaign_manager') &&
+              !capabilities.contains('campaign_approver')));
 
   /// Name, else email, else "Teammate". QA-14: `fullName ?? email` treated an
   /// EMPTY name (the profiles default) as a name, so a teammate who never

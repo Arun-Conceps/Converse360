@@ -2,7 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _prefKey = 'app_lock_enabled';
+import 'auth.dart';
+
+/// Per signed-in user (C2-06). One global flag meant that the Agent turning
+/// the lock on switched it on for Management and Campaign on the same phone
+/// too. The pre-1.6.2 global key is handed to the first user to load it.
+const _legacyKey = 'app_lock_enabled';
+String lockPrefKey(String userId) => 'app_lock_enabled:$userId';
 
 /// How a lock prompt ended. QA-07: this used to be a bool, so cancelling the
 /// prompt and "this phone has no fingerprint" were the same `false`, and a
@@ -58,17 +64,36 @@ class AppLock extends Notifier<AppLockState> {
   /// fingerprint every time.
   static const grace = Duration(seconds: 30);
 
+  /// A cold start with the lock on starts locked; switching user afterwards
+  /// does not — they have just proved who they are with a password.
+  bool _coldStart = true;
+  String? _userId;
+
   @override
   AppLockState build() {
-    _load();
+    final uid = ref.watch(authProvider.select((s) => s.userId));
+    _userId = uid;
+    final cold = _coldStart;
+    _coldStart = false;
+    if (uid == null) {
+      // Signed out: nothing to protect, and nobody's setting applies.
+      return const AppLockState(loaded: true);
+    }
+    _load(uid, lockOnStart: cold);
     return const AppLockState();
   }
 
-  Future<void> _load() async {
+  Future<void> _load(String uid, {required bool lockOnStart}) async {
     final p = await SharedPreferences.getInstance();
-    final on = p.getBool(_prefKey) ?? false;
-    // Cold start with the lock on = locked.
-    state = AppLockState(enabled: on, locked: on, loaded: true);
+    var on = p.getBool(lockPrefKey(uid));
+    if (on == null && p.containsKey(_legacyKey)) {
+      on = p.getBool(_legacyKey) ?? false;
+      await p.setBool(lockPrefKey(uid), on);
+      await p.remove(_legacyKey);
+    }
+    on ??= false;
+    if (_userId != uid) return; // a newer user took over while we read
+    state = AppLockState(enabled: on, locked: on && lockOnStart, loaded: true);
   }
 
   Future<bool> get supported async =>
@@ -98,8 +123,10 @@ class AppLock extends Notifier<AppLockState> {
     final r = await _prompt(
         on ? 'Confirm to turn on app lock' : 'Confirm to turn off app lock');
     if (r != LockResult.ok) return r;
+    final uid = _userId;
+    if (uid == null) return LockResult.failed;
     final p = await SharedPreferences.getInstance();
-    await p.setBool(_prefKey, on);
+    await p.setBool(lockPrefKey(uid), on);
     state = state.copyWith(enabled: on, locked: false);
     return LockResult.ok;
   }

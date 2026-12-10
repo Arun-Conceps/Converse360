@@ -1122,11 +1122,15 @@ export function MessageThread({
     async (agentId: string | null) => {
       if (!conversation) return;
 
+      // An RPC, not an UPDATE: a scoped agent handing a chat to a teammate
+      // moves it out of their own view, and Postgres applies the SELECT
+      // policy to the new row of an UPDATE (migration 119).
       const supabase = createClient();
-      const { error } = await supabase
-        .from("conversations")
-        .update({ assigned_agent_id: agentId })
-        .eq("id", conversation.id);
+      const { error } = await supabase.rpc("transfer_conversation", {
+        p_conversation_id: conversation.id,
+        p_set_assignee: true,
+        p_assignee_id: agentId,
+      });
 
       if (error) {
         console.error("Failed to update assignment:", error);

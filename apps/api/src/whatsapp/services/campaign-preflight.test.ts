@@ -24,10 +24,10 @@ describe('campaign preflight arithmetic (migration 115)', () => {
     const base = { estimateMinor: 50_000, currency: 'INR' };
     expect(
       spendRefusal({ ...base, spendCapMinor: 40_000, maxSpendMinor: 10_000 }),
-    ).toMatch(/your spend cap of INR 400.00/);
+    ).toMatch(/your spend cap of ₹400.00/);
     expect(
       spendRefusal({ ...base, spendCapMinor: null, maxSpendMinor: 10_000 }),
-    ).toMatch(/workspace limit of INR 100.00/);
+    ).toMatch(/workspace limit of ₹100.00/);
     expect(
       spendRefusal({ ...base, spendCapMinor: 50_000, maxSpendMinor: null }),
     ).toBeNull();

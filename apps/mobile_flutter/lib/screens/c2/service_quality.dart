@@ -6,24 +6,28 @@ import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
 
-/// Response time + CSAT for a window (M01/M03/A03). Both are computed by the
-/// API from stored messages and ratings; each states its definition.
+/// Response time + CSAT for the range Analytics is showing (M01/M03/A03).
+/// Both are computed by the API from stored messages and ratings; each
+/// states its definition. C2-09: both follow the chosen range exactly —
+/// CSAT used to widen itself to 30 days and say "(30 d)" under it.
 class ServiceQualitySection extends ConsumerWidget {
-  const ServiceQualitySection(this.days, {super.key, this.showAgents = true});
-  final int days;
+  const ServiceQualitySection(this.range, this.rangeLabel,
+      {super.key, this.showAgents = true});
+  final MetricsRange range;
+  final String rangeLabel;
   final bool showAgents;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rt = ref.watch(responseTimesProvider(days));
-    // CSAT is sparse, so it always looks back at least 30 days.
-    final csatDays = days < 30 ? 30 : days;
-    final cs = ref.watch(csatProvider(csatDays));
+    final rt = ref.watch(responseTimesForRangeProvider(range));
+    final cs = ref.watch(csatForRangeProvider(range));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SectionLabel('Service quality'),
+      SectionLabel('Service quality',
+          trailing: Text(rangeLabel,
+              style: TextStyle(color: C.muted, fontSize: 12))),
       AsyncSection(
         rt,
-        onRetry: () => ref.invalidate(responseTimesProvider(days)),
+        onRetry: () => ref.invalidate(responseTimesForRangeProvider(range)),
         data: (r) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           KpiGrid([
             Kpi(fmtMinutes(r.medianMinutes), 'Median first response',
@@ -39,7 +43,7 @@ class ServiceQualitySection extends ConsumerWidget {
                 hint: r.waiting > 0 ? 'Includes closed chats' : null),
             cs.when(
               data: (c) => Kpi(c.csatPct == null ? kNoValue : '${c.csatPct}%',
-                  'CSAT · ${fmtInt(c.rated)} rating${c.rated == 1 ? '' : 's'} (${c.days} d)',
+                  'CSAT · ${fmtInt(c.rated)} rating${c.rated == 1 ? '' : 's'}',
                   icon: Icons.sentiment_satisfied_alt),
               loading: () => const Kpi(null, 'CSAT', icon: Icons.sentiment_satisfied_alt),
               error: (_, _) => const Kpi(kNoValue, 'CSAT unavailable',

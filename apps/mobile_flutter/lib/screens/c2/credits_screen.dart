@@ -52,7 +52,7 @@ class CreditsScreen extends ConsumerWidget {
                 Text(
                     c.ownKey
                         ? 'Your AI provider bills you directly; nothing is metered here.'
-                        : '${fmtInt(c.lifetimePurchased)} bought · ${fmtInt(c.lifetimeConsumed)} used in total',
+                        : creditBreakdown(c),
                     style: TextStyle(color: C.muted, fontSize: 12)),
                 if (c.low && !c.ownKey) ...[
                   const SizedBox(height: 8),
@@ -115,7 +115,20 @@ class CreditsScreen extends ConsumerWidget {
                   ),
                   const SectionLabel('Recent transactions'),
                   entries.isEmpty
-                      ? const EmptyState('No transactions yet')
+                      ? EmptyState(credits.value == null ||
+                              (credits.value!.lifetimePurchased == 0 &&
+                                  credits.value!.lifetimeConsumed == 0)
+                              ? 'No transactions yet'
+                              // C2-03: totals without rows is a wallet whose
+                              // history predates the ledger (or was set by
+                              // support); say so instead of contradicting
+                              // the figures above.
+                              : 'No itemised transactions',
+                          hint: credits.value == null ||
+                                  (credits.value!.lifetimePurchased == 0 &&
+                                      credits.value!.lifetimeConsumed == 0)
+                              ? null
+                              : 'The totals above include activity from before itemised history began.')
                       : MenuGroup([
                           for (final e in entries.take(15))
                             MenuRow(
@@ -178,4 +191,19 @@ class CreditsScreen extends ConsumerWidget {
             ]),
         ]),
       );
+}
+
+/// The hero line must add up to the balance (C2-03). Purchases are not the
+/// only credits in: every workspace starts with free credits, and support
+/// can add some — neither counts as "bought", so the old
+/// "2,500 bought · 910 used" sat under 1,840 and was 250 out.
+String creditBreakdown(Credits c) {
+  final other = c.balance - c.lifetimePurchased + c.lifetimeConsumed;
+  final parts = <String>[
+    '${fmtInt(c.lifetimePurchased)} bought',
+    if (other > 0) '${fmtInt(other)} free or added by support',
+    if (other < 0) '${fmtInt(-other)} removed by support',
+    '${fmtInt(c.lifetimeConsumed)} used',
+  ];
+  return parts.join(' · ');
 }

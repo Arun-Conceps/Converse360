@@ -9,7 +9,7 @@ import '../state/access.dart';
 import '../state/auth.dart';
 import '../state/data_c2.dart';
 import '../state/data_ops.dart';
-import '../ui/c2.dart' show AvailabilityDot, roleLabel;
+import '../ui/c2.dart' show AvailabilityDot, memberRoleLabel, roleLabel;
 import '../ui/widgets.dart';
 import '../state/profile.dart';
 import 'profile_screen.dart';
@@ -335,7 +335,16 @@ class _Header extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = ref.watch(myProfileProvider).value;
-    final roleText = role.isEmpty ? '' : roleLabel(role);
+    // C2-23: an agent with the campaign grants is a Campaign Manager here.
+    final access = ref.watch(accessProvider).value;
+    final roleText = role.isEmpty
+        ? ''
+        : role == 'agent' && access != null
+            ? memberRoleLabel(role, [
+                if (access.createCampaigns) 'campaign_manager',
+                if (access.approveCampaigns) 'campaign_approver',
+              ])
+            : roleLabel(role);
     return Container(
       decoration: cardDecoration(radius: 22),
       child: Column(children: [
