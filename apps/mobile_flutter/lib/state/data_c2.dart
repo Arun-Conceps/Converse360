@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -15,6 +18,27 @@ import 'data.dart';
 // reply SLA, CSAT) comes from the API's derived figures (state/data_ops.dart).
 
 // ---- team -------------------------------------------------------------------
+
+/// Migration 024's rule, as the web's `lib/presence.ts` has it: a heartbeat
+/// older than this means the person is not using Converse360 anywhere.
+const presenceOfflineAfter = Duration(seconds: 75);
+
+/// Pure: the status the team sees. QA-15: availability is a status people
+/// SET (default 'online', migration 112) and was shown on its own, so
+/// everybody read as Online whether or not they had the app open. Presence
+/// (`member_presence`, heartbeated by the web and now the phone) decides
+/// whether they are here at all; their chosen status only applies if so.
+String shownAvailabilityOf(
+  String chosen,
+  DateTime? lastSeen, {
+  required bool suspended,
+  DateTime? now,
+}) {
+  if (suspended || lastSeen == null) return 'offline';
+  final age = (now ?? DateTime.now()).difference(lastSeen);
+  if (age > presenceOfflineAfter) return 'offline';
+  return chosen;
+}
 
 class Member {
   const Member({
@@ -66,6 +90,64 @@ class Member {
     );
   }
 }
+
+/// When each teammate's phone or browser last checked in, for the ACTIVE
+/// workspace (presence is per workspace since 095). Re-read on every change
+/// and every 30 s, because "offline" is staleness: it arrives by time
+/// passing, not by a row changing.
+final presenceProvider =
+    FutureProvider.autoDispose<Map<String, DateTime>>((ref) async {
+  final accountId = ref.watch(accountIdProvider);
+  if (accountId == null) return const {};
+  refetchOnChange(ref,
+      channel: 'presence:$accountId',
+      table: 'member_presence',
+      column: 'account_id',
+      value: accountId);
+  final t = Timer(const Duration(seconds: 30), ref.invalidateSelf);
+  ref.onDispose(t.cancel);
+  final rows = await sb
+      .from('member_presence')
+      .select('user_id, last_seen_at')
+      .eq('account_id', accountId);
+  return {
+    for (final r in rows)
+      r['user_id'] as String: ?DateTime.tryParse('${r['last_seen_at']}'),
+  };
+});
+
+/// Keeps THIS person present in the active workspace while the app is in
+/// the foreground: the web's heartbeat (presence-heartbeat.tsx), every 30 s.
+/// Backgrounded, it stops, and the team sees Offline within 75 s.
+final presenceHeartbeatProvider = Provider<void>((ref) {
+  final accountId = ref.watch(accountIdProvider);
+  if (accountId == null) return;
+  Future<void> beat() async {
+    try {
+      await sb.rpc('touch_presence',
+          params: {'p_status': 'online', 'p_account_id': accountId});
+    } catch (_) {
+      // Presence is cosmetic; never surface a failed heartbeat.
+    }
+  }
+
+  Timer? timer;
+  void start() {
+    timer?.cancel();
+    beat();
+    timer = Timer.periodic(const Duration(seconds: 30), (_) => beat());
+  }
+
+  start();
+  final life = AppLifecycleListener(
+    onResume: start,
+    onPause: () => timer?.cancel(),
+  );
+  ref.onDispose(() {
+    timer?.cancel();
+    life.dispose();
+  });
+});
 
 /// GET /account/members: the API hides emails from non-admins, which a
 /// direct `profiles` read would not.
@@ -361,6 +443,29 @@ class WhatsAppHealth {
   });
   final bool connected;
   final String? phone, name, quality, message, reason;
+
+  /// What to tell a customer, in plain words, chosen by [reason].
+  ///
+  /// The server's `message` is NOT shown: it can carry internals (an API
+  /// before the QA-03 fix named an environment variable in it) or Meta's raw
+  /// error text. The reason codes are a stable contract; the text is ours.
+  String? get summary {
+    if (connected) {
+      return reason == 'meta_unreachable'
+          ? 'Connected. Meta could not be reached just now to refresh the details.'
+          : phone;
+    }
+    return switch (reason) {
+      'no_config' => 'No WhatsApp number connected yet. Connect one on the web.',
+      'token_corrupted' =>
+        'The connection needs to be set up again. Reconnect your number on the web.',
+      'meta_api_error' =>
+        'Meta no longer accepts the saved access. Reconnect your number on the web.',
+      'config_unavailable' =>
+        'We could not read the WhatsApp settings. Try again shortly.',
+      _ => 'WhatsApp is not connected. Check it on the web.',
+    };
+  }
 }
 
 /// GET /whatsapp/config validates the stored token with Meta server-side; the

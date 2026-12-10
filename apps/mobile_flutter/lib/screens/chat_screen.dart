@@ -367,7 +367,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         _text.text = text;
         _text.selection = TextSelection.collapsed(offset: text.length);
       });
-      _toast('Draft ready — review it, then send');
+      _toast('Draft ready. Review it, then send.');
     } on ApiException catch (e) {
       _toast(e.message);
     } catch (_) {
@@ -418,8 +418,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
           for (final m in members)
             ListTile(
-              leading: AppAvatar(m.fullName ?? m.email ?? '?', size: 34),
-              title: Text(m.fullName ?? m.email ?? 'Teammate'),
+              leading: AppAvatar(m.displayName, size: 34),
+              title: Text(m.displayName),
               onTap: () => Navigator.pop(context, m.userId),
             ),
         ]),
@@ -446,7 +446,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final mentionables = buildMentionables([
       for (final m in members) (userId: m.userId, fullName: m.fullName, email: m.email)
     ]);
-    final nameOf = {for (final m in members) m.userId: m.fullName ?? m.email ?? 'Teammate'};
+    final nameOf = {for (final m in members) m.userId: m.displayName};
 
     // Viewers read; agents and above write (same line the composer draws on web).
     final canWrite = auth.workspace?.role != 'viewer';
@@ -492,7 +492,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               Text(
                   c == null
                       ? ''
-                      : '${channelName(c.channel)} · ${c.assignedAgentId == null ? 'Unassigned' : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'}',
+                      : '${channelName(c.channel)} · ${c.assignedAgentId == null ? 'Unassigned' : c.assignedAgentId == auth.userId ? 'Assigned to you' : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'}',
                   style: TextStyle(
                       fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
             ]),
@@ -527,9 +527,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               },
               itemBuilder: (_) => [
                 PopupMenuItem(value: 'status', child: Text(c.isClosed ? 'Reopen' : 'Mark resolved')),
-                const PopupMenuItem(value: 'me', child: Text('Assign to me')),
-                const PopupMenuItem(value: 'pick', child: Text('Assign to…')),
-                const PopupMenuItem(value: 'none', child: Text('Unassign')),
+                // QA-21: offer only what would change something.
+                if (c.assignedAgentId != auth.userId)
+                  const PopupMenuItem(value: 'me', child: Text('Assign to me')),
+                PopupMenuItem(
+                    value: 'pick',
+                    child: Text(c.assignedAgentId == null
+                        ? 'Assign to…'
+                        : 'Reassign to…')),
+                if (c.assignedAgentId != null)
+                  const PopupMenuItem(value: 'none', child: Text('Unassign')),
                 PopupMenuItem(
                     value: 'priority',
                     child: Text('Priority: ${priorityLabel(c.priority)}')),
@@ -549,9 +556,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       ),
       body: Column(children: [
-        if (c != null && !windowOpen)
-          const BannerStrip(
-              'The 24-hour window is closed. Only an approved template can be sent. You can still leave a note.'),
+        if (c != null && !windowOpen) BannerStrip(closedWindowNotice(c.channel)),
         Expanded(
           child: msgs.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -565,12 +570,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (_, i) {
                       final it = items[i];
-                      return it.note != null
+                      final bubble = it.note != null
                           ? _NoteBubble(
                               note: it.note!,
                               author: nameOf[it.note!.userId] ?? 'Teammate',
                               mentionables: mentionables)
                           : _Bubble(it.message!);
+                      // Newest first and reversed, so items[i + 1] is the
+                      // one drawn ABOVE this: a new day starts here when
+                      // that one is from another day (or there is none).
+                      final startsDay = i == items.length - 1 ||
+                          !sameDay(items[i + 1].at, it.at);
+                      if (!startsDay) return bubble;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [_DaySeparator(chatDayLabel(it.at)), bubble],
+                      );
                     },
                   ),
           ),
@@ -654,8 +669,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                               if (!canWrite) {
                                 _toast('You have read-only access in this workspace.');
                               } else if (!windowOpen) {
-                                _toast('Photos and documents can only be sent within 24 hours '
-                                    'of the customer\'s last message. Send an approved template instead.');
+                                _toast(c.channel == Channel.instagram
+                                    ? 'Photos can only be sent within 24 hours of the customer\'s last message.'
+                                    : 'Photos and documents can only be sent within 24 hours '
+                                        'of the customer\'s last message. Send an approved template instead.');
                               } else {
                                 _attachSheet(c);
                               }
@@ -675,7 +692,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             ? 'Write a note, @mention a teammate'
                             : (windowOpen
                                 ? 'Message, or / for quick replies'
-                                : 'Window closed: template only'),
+                                : c?.channel == Channel.instagram
+                                    ? 'Window closed: wait for the customer'
+                                    : 'Window closed: template only'),
                         filled: true,
                         fillColor: _mode == _Mode.note
                             ? _noteBg
@@ -812,4 +831,25 @@ class _NoteBubble extends StatelessWidget {
               style: const TextStyle(fontSize: 10.5, color: _noteFg)),
         ]),
       );
+}
+
+class _DaySeparator extends StatelessWidget {
+  const _DaySeparator(this.label);
+  final String label;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: C.surface2,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text(label,
+            style: TextStyle(
+                color: C.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+      ),
+    ),
+  );
 }

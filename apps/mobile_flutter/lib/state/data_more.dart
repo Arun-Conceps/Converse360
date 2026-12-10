@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/models_more.dart';
@@ -181,7 +183,20 @@ final broadcastsProvider =
       .eq('account_id', accountId)
       .order('created_at', ascending: false)
       .limit(100);
-  return rows.map(Broadcast.fromJson).toList();
+  final list = rows.map(Broadcast.fromJson).toList();
+  // QA-25: `broadcasts` is not in the supabase_realtime publication, so the
+  // subscription above never fires and lists only moved on pull-to-refresh.
+  // Until it is, re-read while this is on screen (autoDispose stops it when
+  // nothing is): quickly while a campaign is moving, slowly otherwise.
+  const moving = {'queued', 'sending', 'pending_approval', 'scheduled', 'paused'};
+  final t = Timer(
+    list.any((b) => moving.contains(b.status))
+        ? const Duration(seconds: 15)
+        : const Duration(seconds: 60),
+    ref.invalidateSelf,
+  );
+  ref.onDispose(t.cancel);
+  return list;
 });
 
 final templatesProvider =

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../core/theme.dart';
 import '../state/access.dart';
 import '../state/data.dart';
+import '../state/data_c2.dart' show presenceHeartbeatProvider;
 
 /// Branch order in router.dart. The bar shows five of them, chosen by the
 /// role view (C2.0 handoff section 3); the rest stay reachable from Home
@@ -65,6 +66,8 @@ class AppShell extends ConsumerWidget {
         0;
     final view = ref.watch(roleViewProvider);
     final tabs = tabsFor(view);
+    // Present to the team while the app is open (QA-15).
+    ref.watch(presenceHeartbeatProvider);
     NavItem item(int b) => switch (b) {
       Branch.home => const NavItem(
         Icons.home_outlined,

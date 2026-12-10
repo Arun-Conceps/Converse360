@@ -80,7 +80,8 @@ class _DealsScreenState extends ConsumerState<DealsScreen> {
         leading: IconButton(
             tooltip: 'Back',
           icon: const Icon(Icons.chevron_left, size: 28),
-            onPressed: () => context.pop()),
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go('/home')),
       ),
       body: board.when(
         loading: () => const Center(child: CircularProgressIndicator()),

@@ -115,6 +115,32 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
     _ => _pre != null && _pre!.blockers.isEmpty,
   };
 
+  /// Why Continue is disabled, in words (QA-24: it just did nothing).
+  String? get _missing {
+    if (_stepValid || _checking) return null;
+    return switch (_step) {
+      0 => _name.text.trim().isEmpty
+          ? 'Give the campaign a name to continue.'
+          : 'Pick an objective to continue.',
+      1 => !_audience.isComplete
+          ? 'Choose who receives it to continue.'
+          : 'Nobody in this audience can receive the message. Pick another audience.',
+      2 => _template == null
+          ? 'Pick a template to continue.'
+          : 'Fill in every variable in the template to continue.',
+      3 => _capError ??
+          (_when == null
+              ? 'Pick a date and time, or choose Send now.'
+              : scheduleError(_when!, DateTime.now()) ??
+                  'Check the schedule.'),
+      _ => _pre == null
+          ? 'Checking the campaign…'
+          : _pre!.blockers.isEmpty
+          ? null
+          : _pre!.blockers.first,
+    };
+  }
+
   Future<void> _runPreflight() async {
     setState(() {
       _checking = true;
@@ -166,6 +192,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
   }
 
   Future<void> _next() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (_step < 4) {
       setState(() => _step++);
       // Steps 2, 4 and 5 show server numbers; refresh them on arrival.
@@ -177,6 +204,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
   }
 
   void _back() {
+    FocusManager.instance.primaryFocus?.unfocus();
     if (_step == 0) {
       context.pop();
     } else {
@@ -185,6 +213,10 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
   }
 
   Future<void> _pickWhen() async {
+    // QA-29: a dialog returns focus to whatever had it when it opened. With
+    // the name field focused, closing the time picker re-opened the keyboard
+    // and stray taps typed into the field. Nothing holds focus now.
+    FocusManager.instance.primaryFocus?.unfocus();
     final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
@@ -239,6 +271,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
         content: Text(
           approval
               ? 'Nothing is sent until an approver says yes. ${p.eligible} recipients, estimated $cost.'
+                    '${_later ? ' Once approved, it goes out ${_whenLabel(_when!)} (or straight away, if that time has passed).' : ''}'
               : _later
               ? 'Goes out ${_whenLabel(_when!)} to ${p.eligible} recipients (estimated $cost). You can cancel it until then.'
               : 'Messages go out right away to ${p.eligible} recipients (estimated $cost). You can pause it while it sends, but sent messages cannot be recalled.',
@@ -338,7 +371,12 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: AppButton(
+                  child: Column(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                  if (_missing != null)
+                    Text(_missing!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: C.muted, fontSize: 12.5)),
+                  AppButton(
                     _step < 4
                         ? 'Continue'
                         : (_pre?.needsApproval ?? false)
@@ -350,6 +388,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
                     loading: _sending || _checking,
                     onPressed: _stepValid && !_checking ? _next : null,
                   ),
+                  ]),
                 ),
               ),
             ],

@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/api.dart';
 import '../../core/broadcast_compose.dart';
+import '../../core/campaign_report.dart';
+import '../../state/access.dart';
 import '../../core/models_more.dart';
 import '../../core/theme.dart';
 import '../../state/auth.dart';
@@ -21,23 +23,6 @@ import '../../ui/notification_bell.dart';
 // Numbers are the provider-reported counters on `broadcasts`; nothing is
 // inferred that Meta did not return.
 
-class _Totals {
-  _Totals(List<Broadcast> list)
-      : count = list.length,
-        scheduled = list
-            .where((b) => const {'scheduled', 'queued', 'sending'}.contains(b.status))
-            .length,
-        recipients = list.fold(0, (a, b) => a + b.total),
-        sent = list.fold(0, (a, b) => a + b.sent),
-        delivered = list.fold(0, (a, b) => a + b.delivered),
-        read = list.fold(0, (a, b) => a + b.read),
-        replied = list.fold(0, (a, b) => a + b.replied),
-        failed = list.fold(0, (a, b) => a + b.failed);
-  final int count, scheduled, recipients, sent, delivered, read, replied, failed;
-  String pct(int part, int of) =>
-      of == 0 ? '—' : '${(part * 1000 / of).round() / 10}%';
-}
-
 class CampaignList extends StatelessWidget {
   const CampaignList(this.items, {super.key});
   final List<Broadcast> items;
@@ -48,47 +33,211 @@ class CampaignList extends StatelessWidget {
             icon: Icons.campaign_outlined,
             title: b.name,
             subtitle:
-                '${fmtInt(b.total)} recipients · ${b.templateName} · ${fmtDate(b.scheduledAt ?? b.createdAt)}',
+                '${fmtInt(b.total)} recipients · ${b.templateName} · ${campaignWhen(b)}',
             trailing: StatusChip(b.status),
             onTap: () => showCampaignReport(context, b),
           ),
       ]);
 }
 
-/// C04-style report for one broadcast: the funnel, each stage as reported.
-Future<void> showCampaignReport(BuildContext context, Broadcast b) {
-  String pct(int n) => b.total == 0 ? '' : ' · ${(n * 100 / b.total).round()}%';
-  return showAppSheet<void>(
-    context,
-    builder: (_) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(
-          child: Text(b.name,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+/// A campaign's decision log (submitted / approved / rejected, with the
+/// reason). QA-16: the reason was stored and never shown to anybody.
+final approvalHistoryProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, String>((ref, id) async {
+  final j = await ref
+      .read(apiProvider)
+      .request('GET', '/whatsapp/broadcast-approvals/$id') as Map<String, dynamic>;
+  return [
+    for (final e in (j['events'] as List? ?? const []))
+      (e as Map).cast<String, dynamic>(),
+  ];
+});
+
+/// The ONE campaign sheet, opened from Campaigns, Reports and Approvals.
+/// There used to be two, with different percentages for the same campaign
+/// (QA-08).
+Future<void> showCampaignReport(BuildContext context, Broadcast b) =>
+    showAppSheet<void>(context, builder: (_) => CampaignReportSheet(b));
+
+/// Live: it re-reads the campaign from [broadcastsProvider], so cancelling,
+/// pausing or resuming updates the open sheet. QA-36: the sheet was a
+/// snapshot, and the code that tried to close it after a cancel popped the
+/// wrong navigator (sheets open on the root one), so it went on saying
+/// "Scheduled".
+class CampaignReportSheet extends ConsumerStatefulWidget {
+  const CampaignReportSheet(this.initial, {super.key});
+  final Broadcast initial;
+  @override
+  ConsumerState<CampaignReportSheet> createState() =>
+      _CampaignReportSheetState();
+}
+
+class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
+  bool _busy = false;
+
+  Broadcast get _b {
+    for (final x in ref.watch(broadcastsProvider).value ?? const <Broadcast>[]) {
+      if (x.id == widget.initial.id) return x;
+    }
+    return widget.initial;
+  }
+
+  Future<void> _run(String path, String done) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiProvider).request('POST', path);
+      ref.invalidate(broadcastsProvider);
+      await ref.read(broadcastsProvider.future);
+      if (mounted) toast(context, done);
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, 'Could not reach the server.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancel(Broadcast x) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel this campaign?'),
+        content: Text(
+          x.status == 'paused'
+              ? '"${x.name}" stops here. Recipients not yet reached will not get it.'
+              : '"${x.name}" will not be sent.',
         ),
-        StatusChip(b.status),
-      ]),
-      Text('Template ${b.templateName} · ${fmtDate(b.scheduledAt ?? b.createdAt)}',
-          style: TextStyle(color: C.muted, fontSize: 12.5)),
-      const SizedBox(height: 14),
-      SoftCard(
-        child: Bars(
-          [b.total, b.sent, b.delivered, b.read, b.replied],
-          const ['Target', 'Sent', 'Delivered', 'Read', 'Replied'],
-        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep it'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: C.bad),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel campaign'),
+          ),
+        ],
       ),
-      const SizedBox(height: 10),
-      KeyValueRow('Recipients', fmtInt(b.total)),
-      KeyValueRow('Accepted by WhatsApp', '${fmtInt(b.sent)}${pct(b.sent)}'),
-      KeyValueRow('Delivered', '${fmtInt(b.delivered)}${pct(b.delivered)}'),
-      KeyValueRow('Read', '${fmtInt(b.read)}${pct(b.read)}'),
-      KeyValueRow('Replied', '${fmtInt(b.replied)}${pct(b.replied)}'),
-      KeyValueRow('Failed', '${fmtInt(b.failed)}${pct(b.failed)}'),
-      const SizedBox(height: 8),
-      const Callout(
-          'Read counts only include people whose WhatsApp shares read receipts.'),
-    ]),
-  );
+    );
+    if (ok == true && mounted) {
+      await _run('/whatsapp/broadcasts/${x.id}/cancel', 'Campaign cancelled.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _b;
+    final a = currentAccess(ref);
+    final canOperate = a.createCampaigns || a.approveCampaigns;
+    final out = wentOut(b);
+    String share(int n) => '${fmtInt(n)} · ${pctOf(n, b.total)}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        Row(children: [
+          Expanded(
+            child: Text(b.name,
+                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+          ),
+          StatusChip(b.status),
+        ]),
+        Text('Template ${b.templateName} · ${campaignWhen(b)}',
+            style: TextStyle(color: C.muted, fontSize: 12.5)),
+        const SizedBox(height: 8),
+        if (out) ...[
+          SoftCard(
+            child: Bars(
+              [b.total, b.sent, b.delivered, b.read, b.replied],
+              const ['Recipients', 'Sent', 'Delivered', 'Read', 'Replied'],
+            ),
+          ),
+          const SizedBox(height: 4),
+          KeyValueRow('Recipients', fmtInt(b.total)),
+          KeyValueRow('Accepted by WhatsApp', share(b.sent)),
+          KeyValueRow('Delivered', share(b.delivered)),
+          KeyValueRow('Read', share(b.read)),
+          KeyValueRow('Replied', share(b.replied)),
+          KeyValueRow('Failed', share(b.failed)),
+          Text('Percentages are of the ${fmtInt(b.total)} recipients.',
+              style: TextStyle(color: C.muted, fontSize: 12)),
+          const Callout(
+              'Read counts only include people whose WhatsApp shares read receipts.'),
+        ] else ...[
+          // QA-30: the audience size of a campaign that has not gone out.
+          KeyValueRow('Audience', '${fmtInt(b.total)} contacts'),
+          Callout(switch (b.status) {
+            'pending_approval' =>
+              'Waiting for an approver. Nothing is sent until it is approved.',
+            'scheduled' => 'Nothing has been sent yet.',
+            'queued' => 'Starting to send.',
+            'rejected' => 'Rejected. It was never sent.',
+            'cancelled' => 'Cancelled before it went out. Nothing was sent.',
+            _ => 'Not sent.',
+          }),
+        ],
+        if (b.status == 'rejected') _RejectionReason(b.id),
+        if (b.failed > 0)
+          Callout('${fmtInt(b.failed)} messages could not be sent.',
+              icon: Icons.error_outline),
+        const SizedBox(height: 6),
+        // Migration 115: a running campaign can be paused and resumed; a
+        // paused or scheduled one cancelled. The server decides; these only
+        // appear where it would agree.
+        if (canOperate && (b.status == 'queued' || b.status == 'sending'))
+          AppButton('Pause sending',
+              loading: _busy,
+              onPressed: () => _run('/whatsapp/broadcasts/${b.id}/pause',
+                  'Campaign paused.')),
+        if (canOperate && b.status == 'paused') ...[
+          AppButton('Resume sending',
+              primary: true,
+              loading: _busy,
+              onPressed: () => _run('/whatsapp/broadcasts/${b.id}/resume',
+                  'Campaign resumed.')),
+          const Text(
+            'Paused: nobody else receives it until you resume. Messages already sent stay sent.',
+            style: TextStyle(fontSize: 12.5),
+          ),
+        ],
+        if ((a.createCampaigns && b.status == 'scheduled') ||
+            (canOperate && b.status == 'paused'))
+          AppButton(
+            b.status == 'paused' ? 'Cancel the rest' : 'Cancel scheduled campaign',
+            danger: true,
+            loading: _busy,
+            onPressed: () => _cancel(b),
+          ),
+      ],
+    );
+  }
+}
+
+class _RejectionReason extends ConsumerWidget {
+  const _RejectionReason(this.id);
+  final String id;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final h = ref.watch(approvalHistoryProvider(id));
+    final events = h.value ?? const [];
+    Map<String, dynamic>? last;
+    for (final e in events) {
+      if (e['decision'] == 'rejected') last = e;
+    }
+    if (h.isLoading) return const SizedBox.shrink();
+    if (last == null) return const SizedBox.shrink();
+    final who = last['actor_name'] as String?;
+    final reason = (last['reason'] as String?)?.trim();
+    return Callout(
+      [
+        'Rejected${who == null ? '' : ' by $who'}.',
+        (reason == null || reason.isEmpty) ? 'No reason was given.' : 'Reason: $reason',
+      ].join(' '),
+      icon: Icons.block,
+    );
+  }
 }
 
 // ---- Audience ------------------------------------------------------------------
@@ -150,7 +299,7 @@ class AudienceScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
           const Callout(
-              'People who opted out are removed from every broadcast automatically, '
+              'People who opted out are removed from every campaign automatically, '
               'whatever audience you pick.'),
         ],
       ),
@@ -177,23 +326,32 @@ class ReportsScreen extends ConsumerWidget {
             list,
             onRetry: () => ref.invalidate(broadcastsProvider),
             data: (l) {
-              final t = _Totals(l);
+              final t = CampaignTotals(l);
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 KpiGrid([
-                  Kpi(fmtInt(t.recipients), 'Recipients'),
+                  Kpi(fmtInt(t.recipients), 'Recipients',
+                      hint: '${fmtInt(t.campaigns)} campaigns sent'),
                   Kpi(fmtInt(t.delivered), 'Delivered',
-                      hint: '${t.pct(t.delivered, t.sent)} of accepted'),
+                      hint: '${pctOf(t.delivered, t.recipients)} of recipients'),
                   Kpi(fmtInt(t.replied), 'Replies',
-                      hint: '${t.pct(t.replied, t.delivered)} of delivered'),
-                  Kpi(fmtInt(t.failed), 'Failed'),
+                      hint: '${pctOf(t.replied, t.recipients)} of recipients'),
+                  Kpi(fmtInt(t.failed), 'Failed',
+                      hint: '${pctOf(t.failed, t.recipients)} of recipients'),
                 ]),
-                const SectionLabel('Funnel, all campaigns'),
+                const SectionLabel('Funnel, campaigns that went out'),
                 SoftCard(
                   child: Bars(
                     [t.recipients, t.sent, t.delivered, t.read, t.replied],
-                    const ['Target', 'Sent', 'Delivered', 'Read', 'Replied'],
+                    const ['Recipients', 'Sent', 'Delivered', 'Read', 'Replied'],
                   ),
                 ),
+                if (t.notSent > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                        '${fmtInt(t.notSent)} not sent (scheduled, waiting, rejected or cancelled) are listed below but not counted above.',
+                        style: TextStyle(color: C.muted, fontSize: 12)),
+                  ),
                 SectionLabel('Campaigns',
                     trailing: Text('Tap to inspect',
                         style: TextStyle(color: C.muted, fontSize: 12))),
@@ -243,7 +401,7 @@ class ApprovalsScreen extends ConsumerWidget {
       ref.invalidate(pendingApprovalsProvider);
       ref.invalidate(broadcastsProvider);
       if (context.mounted) {
-        toast(context, status == 'scheduled' ? 'Approved and scheduled' : 'Approved — sending now');
+        toast(context, status == 'scheduled' ? 'Approved and scheduled' : 'Approved: sending now');
       }
     } on ApiException catch (e) {
       if (context.mounted) toast(context, e.message);
@@ -412,6 +570,10 @@ class ApprovalsScreen extends ConsumerWidget {
     final mode = policy.whenData((p) => p.mode);
     final role = ref.watch(authProvider).workspace?.role;
     final admin = isAdminRole(role);
+    // QA-10: approving follows the campaign_approver grant as well as the
+    // admin role — the same rule the API applies (canApproveCampaigns).
+    // Changing the approval SETTINGS stays admin-only.
+    final canApprove = currentAccess(ref).approveCampaigns;
     final me = Supabase.instance.client.auth.currentUser?.id;
     return Scaffold(
       appBar: AppBar(title: const Text('Approvals & send queue')),
@@ -528,7 +690,7 @@ class ApprovalsScreen extends ConsumerWidget {
                             KeyValueRow('Send', p.scheduledAt == null
                                 ? 'As soon as approved'
                                 : fmtDate(p.scheduledAt)),
-                            if (admin)
+                            if (canApprove)
                               Row(spacing: 10, children: [
                                 Expanded(
                                   child: OutlinedButton(
@@ -552,7 +714,7 @@ class ApprovalsScreen extends ConsumerWidget {
                                 ),
                               ])
                             else
-                              Text('An admin or owner approves this.',
+                              Text('An admin or an approver approves this.',
                                   style: TextStyle(color: C.muted, fontSize: 12)),
                           ]),
                     ),

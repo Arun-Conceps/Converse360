@@ -4,6 +4,39 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _prefKey = 'app_lock_enabled';
 
+/// How a lock prompt ended. QA-07: this used to be a bool, so cancelling the
+/// prompt and "this phone has no fingerprint" were the same `false`, and a
+/// cancel was answered with "set up a fingerprint first".
+enum LockResult { ok, cancelled, notSetUp, lockedOut, failed }
+
+/// Pure: the exception code's meaning for the person holding the phone.
+LockResult lockResultFor(LocalAuthExceptionCode code) => switch (code) {
+  LocalAuthExceptionCode.userCanceled ||
+  LocalAuthExceptionCode.systemCanceled ||
+  LocalAuthExceptionCode.timeout ||
+  LocalAuthExceptionCode.userRequestedFallback => LockResult.cancelled,
+  LocalAuthExceptionCode.noCredentialsSet ||
+  LocalAuthExceptionCode.noBiometricsEnrolled ||
+  LocalAuthExceptionCode.noBiometricHardware => LockResult.notSetUp,
+  LocalAuthExceptionCode.temporaryLockout ||
+  LocalAuthExceptionCode.biometricLockout => LockResult.lockedOut,
+  _ => LockResult.failed,
+};
+
+/// What to say, or null when nothing needs saying (success, or a cancel the
+/// person chose themselves).
+String? lockResultMessage(LockResult r, {required bool turningOn}) =>
+    switch (r) {
+      LockResult.ok || LockResult.cancelled => null,
+      LockResult.notSetUp =>
+        'Set up a fingerprint or screen lock on this phone first.',
+      LockResult.lockedOut =>
+        'Too many attempts. Unlock your phone with its PIN, then try again.',
+      LockResult.failed => turningOn
+          ? 'Could not turn on the app lock. Try again.'
+          : 'Could not confirm it is you.',
+    };
+
 /// Device-local biometric / screen-lock gate. It protects the app on THIS phone
 /// only; it is not an account credential and the server never sees it.
 class AppLockState {
@@ -41,30 +74,34 @@ class AppLock extends Notifier<AppLockState> {
   Future<bool> get supported async =>
       await _auth.isDeviceSupported() || await _auth.canCheckBiometrics;
 
-  Future<bool> _prompt(String reason) async {
+  Future<LockResult> _prompt(String reason) async {
     try {
-      return await _auth.authenticate(localizedReason: reason);
+      final ok = await _auth.authenticate(localizedReason: reason);
+      // A plain `false` is the prompt closing without a match.
+      return ok ? LockResult.ok : LockResult.cancelled;
+    } on LocalAuthException catch (e) {
+      return lockResultFor(e.code);
     } catch (_) {
-      return false;
+      return LockResult.failed;
     }
   }
 
   Future<bool> unlock() async {
-    final ok = await _prompt('Unlock Converse360');
-    if (ok) state = state.copyWith(locked: false);
-    return ok;
+    final r = await _prompt('Unlock Converse360');
+    if (r == LockResult.ok) state = state.copyWith(locked: false);
+    return r == LockResult.ok;
   }
 
   /// Turning it on or off both require proving it is you.
-  Future<bool> setEnabled(bool on) async {
-    if (on && !await supported) return false;
-    if (!await _prompt(on ? 'Confirm to turn on app lock' : 'Confirm to turn off app lock')) {
-      return false;
-    }
+  Future<LockResult> setEnabled(bool on) async {
+    if (on && !await supported) return LockResult.notSetUp;
+    final r = await _prompt(
+        on ? 'Confirm to turn on app lock' : 'Confirm to turn off app lock');
+    if (r != LockResult.ok) return r;
     final p = await SharedPreferences.getInstance();
     await p.setBool(_prefKey, on);
     state = state.copyWith(enabled: on, locked: false);
-    return true;
+    return LockResult.ok;
   }
 
   void wentToBackground() => _backgroundedAt = DateTime.now();

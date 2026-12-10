@@ -32,7 +32,7 @@ class SplashScreen extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 28,
             children: [
-              BrandWordmark(width: w),
+              BrandWordmark(width: w, onLight: true),
               SizedBox(
                 width: 84,
                 child: ClipRRect(

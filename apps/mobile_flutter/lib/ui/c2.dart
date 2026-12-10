@@ -16,7 +16,7 @@ String fmtMoneyMinor(int minor, String currency) =>
         .format(minor / 100);
 
 String fmtDate(DateTime? d) =>
-    d == null ? '—' : DateFormat('d MMM yyyy').format(d.toLocal());
+    d == null ? kNoValue : DateFormat('d MMM yyyy').format(d.toLocal());
 
 String roleLabel(String role) => switch (role) {
       'owner' => 'Owner',
@@ -216,7 +216,7 @@ class KeyValueRow extends StatelessWidget {
           Expanded(
               child: Text(label, style: TextStyle(color: C.muted))),
           trailing ??
-              Text(value ?? '—',
+              Text(value ?? kNoValue,
                   style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
       );

@@ -71,7 +71,8 @@ class QuickRepliesScreen extends ConsumerWidget {
         leading: IconButton(
             tooltip: 'Back',
           icon: const Icon(Icons.chevron_left, size: 28),
-            onPressed: () => context.pop()),
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go('/home')),
         actions: [
           if (canWrite)
             IconButton(

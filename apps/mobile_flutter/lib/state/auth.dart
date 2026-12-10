@@ -5,7 +5,29 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'drafts.dart';
 
 import '../core/api.dart';
+import '../core/config.dart';
 import '../core/models.dart';
+
+/// Same minimum as the web's password form.
+const minPasswordLength = 8;
+
+/// A plausible email address: something@something.tld, no spaces. Pure, so
+/// the sign-in form can say "that is not an email" before a round trip
+/// (QA-05). Deliberately loose — the server is the authority.
+bool isValidEmail(String v) =>
+    RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(v.trim());
+
+/// Pure: what is wrong with a new password, or null. Mirrors the web form.
+String? newPasswordProblem(String next, String confirm, {String? current}) {
+  if (next.length < minPasswordLength) {
+    return 'Use at least $minPasswordLength characters.';
+  }
+  if (current != null && next == current) {
+    return 'Choose a password different from the current one.';
+  }
+  if (next != confirm) return 'The two new passwords do not match.';
+  return null;
+}
 
 /// loading     resolving session / workspaces
 /// signedOut   no session
@@ -162,6 +184,49 @@ class AuthController extends Notifier<AuthState> {
       return e.message;
     } catch (e) {
       return 'Could not sign in. Check your connection.';
+    }
+  }
+
+  /// Emails a recovery link (QA-05). The link opens the WEB app's reset
+  /// form — the same `/auth/callback?next=/reset-password` path the web's
+  /// own "Forgot password" uses, so there is one recovery flow, not two.
+  /// Returns an error message, or null on success.
+  Future<String?> sendPasswordReset(String email) async {
+    try {
+      await _sb.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: '${Config.webUrl}/auth/callback?next=/reset-password',
+      );
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not send the email. Check your connection.';
+    }
+  }
+
+  /// Changes the signed-in person's password (QA-04). Like the web form, the
+  /// current password is checked first by signing in with it: Supabase has
+  /// no "verify only" call, and `updateUser` alone would let anyone holding
+  /// an unlocked phone take over the account. Same user, so the session
+  /// listener ignores the re-sign-in. Returns an error message, or null.
+  Future<String?> changePassword(String current, String next) async {
+    final email = _sb.auth.currentUser?.email ?? state.email;
+    if (email == null) return 'This account has no email to verify against.';
+    try {
+      await _sb.auth.signInWithPassword(email: email, password: current);
+    } on AuthException {
+      return 'The current password is not correct.';
+    } catch (_) {
+      return 'Could not reach the server. Check your connection.';
+    }
+    try {
+      await _sb.auth.updateUser(UserAttributes(password: next));
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Could not change the password. Check your connection.';
     }
   }
 

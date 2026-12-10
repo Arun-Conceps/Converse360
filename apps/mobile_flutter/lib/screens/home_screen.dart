@@ -31,6 +31,7 @@ class HomeScreen extends ConsumerWidget {
     final unread = convs.fold<int>(0, (a, c) => a + c.unreadCount);
     final attention = convs.where((c) => c.unreadCount > 0).take(5).toList();
     final open = convs.where((c) => !c.isClosed).length;
+    final waiting = convs.where(awaitingReply).length;
     final mine = convs.where((c) => c.assignedAgentId == auth.userId).length;
     final view = ref.watch(roleViewProvider);
     // Inbox overview for whoever answers chats: Agent, and Management
@@ -76,6 +77,7 @@ class HomeScreen extends ConsumerWidget {
                     if (agentView)
                       _Hero(
                         unread: unread,
+                        waitingCount: waiting,
                         open: open,
                         mine: mine,
                         unassigned: convs
@@ -147,12 +149,15 @@ class HomeScreen extends ConsumerWidget {
 class _Hero extends StatelessWidget {
   const _Hero({
     required this.unread,
+    required this.waitingCount,
     required this.open,
     required this.mine,
     required this.unassigned,
     required this.onOpen,
   });
   final int unread;
+  /// Open chats where the customer spoke last ([awaitingReply]).
+  final int waitingCount;
   final int open;
   final int mine;
   final int unassigned;
@@ -166,7 +171,7 @@ class _Hero extends StatelessWidget {
     final now = DateTime.now();
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
         'Sep', 'Oct', 'Nov', 'Dec'];
-    final waiting = unread > 0;
+    final waiting = waitingCount > 0;
     final tone = waiting ? _amber : _green;
     return Material(
       color: Colors.transparent,
@@ -236,7 +241,7 @@ class _Hero extends StatelessWidget {
                     color: tone),
                 Text(
                   waiting
-                      ? '$unread ${unread == 1 ? 'customer is' : 'customers are'} waiting for a reply'
+                      ? '$waitingCount ${waitingCount == 1 ? 'customer is' : 'customers are'} waiting for a reply'
                       : 'Nobody is waiting for a reply',
                   style: TextStyle(
                       color: tone, fontSize: 13.5, fontWeight: FontWeight.w600),

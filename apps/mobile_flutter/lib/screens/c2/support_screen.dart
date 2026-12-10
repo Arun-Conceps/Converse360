@@ -240,7 +240,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
 
   String _due(DateTime? due, DateTime? met) {
     if (met != null) return 'Met ${fmtDate(met)}';
-    if (due == null) return '—';
+    if (due == null) return kNoValue;
     if (due.isBefore(DateTime.now())) return 'Overdue since ${fmtDate(due)}';
     return 'By ${fmtDate(due)}';
   }

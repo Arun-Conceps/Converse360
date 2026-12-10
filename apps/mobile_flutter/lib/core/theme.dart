@@ -16,6 +16,9 @@ class C {
   static Color get muted => _p(0xFF5D6F66, 0xFF9DB0A7);
   static Color get accent => _p(0xFF0B7A5C, 0xFF34C795);
   static Color get accentSoft => _p(0xFFD9F0E7, 0xFF16382C);
+  /// Text/icons ON an accent fill. Dark mode's accent is a light green, so
+  /// white on it fails contrast (QA-27); near-black passes.
+  static Color get onAccent => _p(0xFFFFFFFF, 0xFF062018);
   static Color get out => _p(0xFFD4F1E3, 0xFF124232);
   static Color get warn => _p(0xFFA15C00, 0xFFF0A541);
   static Color get warnSoft => _p(0xFFFBEAD0, 0xFF3A2B12);
@@ -74,6 +77,11 @@ class _ShadedPages extends PageTransitionsBuilder {
     );
   }
 }
+
+/// Shown where a figure has no value. QA-23: a lone em dash, drawn by the
+/// phone's system font at the KPI tiles' heavy weight, read as a thick black
+/// bar. Words do not.
+const kNoValue = 'N/A';
 
 /// Spec section 4: 44pt minimum touch targets.
 const double kHit = 44;

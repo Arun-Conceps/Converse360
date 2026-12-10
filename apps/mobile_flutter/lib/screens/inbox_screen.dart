@@ -65,7 +65,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 backgroundColor: C.surface,
                 labelStyle: TextStyle(
                     fontSize: 12.5,
-                    color: _filter == f ? Colors.white : C.muted),
+                    color: _filter == f ? C.onAccent : C.muted,
+                    fontWeight: _filter == f ? FontWeight.w700 : FontWeight.w500),
                 showCheckmark: false,
                 shape: StadiumBorder(side: BorderSide(color: C.line)),
               ),
@@ -89,9 +90,19 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               return RefreshIndicator(
                 onRefresh: () async => ref.refresh(conversationsProvider.future),
                 child: rows.isEmpty
-                    ? ListView(children: const [
-                        SizedBox(height: 80),
-                        EmptyState('No chats here', hint: 'Try another filter.')
+                    // QA-18: say what produced the empty list — the search,
+                    // the filter, or both.
+                    ? ListView(children: [
+                        const SizedBox(height: 80),
+                        needle.isNotEmpty
+                            ? EmptyState('No chats match "${_q.trim()}"',
+                                hint: _filter == InboxFilter.all
+                                    ? 'Check the spelling, or search by another name or word.'
+                                    : 'Only ${_filterLabel[_filter]} chats were searched. Try All.')
+                            : EmptyState('No ${_filterLabel[_filter]!.toLowerCase()} chats',
+                                hint: _filter == InboxFilter.all
+                                    ? 'New conversations show up here.'
+                                    : 'Try another filter.'),
                       ])
                     : ListView.builder(
                         itemCount: rows.length,
@@ -114,7 +125,11 @@ class _ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = contactName(c.contact);
     return InkWell(
-      onTap: () => context.push('/chat/${c.id}'),
+      onTap: () {
+        // Coming back must not re-focus the search box (QA-22).
+        FocusManager.instance.primaryFocus?.unfocus();
+        context.push('/chat/${c.id}');
+      },
       borderRadius: BorderRadius.circular(18),
       child: Container(
         constraints: const BoxConstraints(minHeight: kHit),

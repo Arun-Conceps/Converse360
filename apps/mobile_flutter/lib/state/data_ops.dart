@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/theme.dart' show kNoValue;
 import '../core/api.dart';
 import 'auth.dart';
 
@@ -28,10 +31,10 @@ const ticketCategories = <String, String>{
 };
 
 const ticketSeverities = <String, String>{
-  'low': 'Low — a question',
-  'normal': 'Normal — something is wrong',
-  'high': 'High — a feature is not working',
-  'critical': 'Critical — we cannot message customers',
+  'low': 'Low: a question',
+  'normal': 'Normal: something is wrong',
+  'high': 'High: a feature is not working',
+  'critical': 'Critical: we cannot message customers',
 };
 
 String ticketStatusLabel(String s) => switch (s) {
@@ -155,7 +158,7 @@ Future<void> commentOnTicket(ApiClient api, int number, String body) =>
 // ---- campaign approval ------------------------------------------------------------
 
 const approvalModes = <String, String>{
-  'off': 'Off — campaigns send right away',
+  'off': 'Off: campaigns send right away',
   'agents': 'Agents need approval',
   'everyone': 'Everyone needs approval (no self-approval)',
 };
@@ -237,6 +240,9 @@ class PendingCampaign {
 final pendingApprovalsProvider =
     FutureProvider.autoDispose<List<PendingCampaign>>((ref) async {
   if (ref.watch(accountIdProvider) == null) return const [];
+  // An API read, so no realtime: re-read every 30 s while on screen (QA-25).
+  final t = Timer(const Duration(seconds: 30), ref.invalidateSelf);
+  ref.onDispose(t.cancel);
   final j = await _api(ref).request('GET', '/whatsapp/broadcast-approvals/pending')
       as Map<String, dynamic>;
   return [
@@ -408,7 +414,7 @@ Future<void> requestCsat(ApiClient api, String conversationId) => api.request(
 
 /// Pure: "4 min", "1 h 20 min", "2 d 3 h".
 String fmtMinutes(double? m) {
-  if (m == null) return '—';
+  if (m == null) return kNoValue;
   if (m < 1) return '< 1 min';
   if (m < 60) return '${m.round()} min';
   final h = m / 60;

@@ -9,6 +9,16 @@ class TeamMember {
   final String userId;
   final String? fullName;
   final String? email;
+
+  /// Name, else email, else "Teammate". QA-14: `fullName ?? email` treated an
+  /// EMPTY name (the profiles default) as a name, so a teammate who never
+  /// set one showed as a blank assignee and a blank note author.
+  String get displayName {
+    final n = fullName?.trim() ?? '';
+    if (n.isNotEmpty) return n;
+    final e = email?.trim() ?? '';
+    return e.isNotEmpty ? e : 'Teammate';
+  }
 }
 
 class ContactNote {
@@ -122,7 +132,7 @@ class Broadcast {
 
   factory Broadcast.fromJson(Map<String, dynamic> j) => Broadcast(
         id: j['id'] as String,
-        name: (j['name'] as String?) ?? 'Broadcast',
+        name: (j['name'] as String?) ?? 'Campaign',
         templateName: (j['template_name'] as String?) ?? '',
         status: (j['status'] as String?) ?? 'draft',
         total: _i(j['total_recipients']),

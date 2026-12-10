@@ -3,7 +3,7 @@ import 'package:converse360/state/data_ops.dart';
 
 void main() {
   test('fmtMinutes reads like a person would say it', () {
-    expect(fmtMinutes(null), '—');
+    expect(fmtMinutes(null), 'N/A');
     expect(fmtMinutes(0.4), '< 1 min');
     expect(fmtMinutes(12.4), '12 min');
     expect(fmtMinutes(80), '1 h 20 min');

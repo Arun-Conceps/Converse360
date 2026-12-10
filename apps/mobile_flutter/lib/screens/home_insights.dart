@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/inbox_logic.dart';
 import '../core/models_more.dart';
 import '../core/theme.dart';
 import '../state/access.dart';
@@ -253,7 +254,7 @@ class _CampaignKpis extends ConsumerWidget {
     final sent = list.fold<int>(0, (a, b) => a + b.sent);
     final delivered = list.fold<int>(0, (a, b) => a + b.delivered);
     final read = list.fold<int>(0, (a, b) => a + b.read);
-    String pct(int part, int of) => of == 0 ? '—' : '${(part * 100 / of).round()}%';
+    String pct(int part, int of) => of == 0 ? kNoValue : '${(part * 100 / of).round()}%';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SectionLabel('Campaigns'),
       KpiGrid([
@@ -300,11 +301,11 @@ class _BusinessGrid extends ConsumerWidget {
     final wa = ref.watch(whatsappHealthProvider);
     final plan = ref.watch(authProvider).workspace?.planName;
     return KpiGrid([
-      Kpi(team.hasError ? '—' : team.value?.length.toString(), 'Team members',
+      Kpi(team.hasError ? kNoValue : team.value?.length.toString(), 'Team members',
           icon: Icons.groups_outlined, onTap: () => context.push('/team')),
       Kpi(
           credits.hasError
-              ? '—'
+              ? kNoValue
               : credits.value == null
                   ? null
                   : credits.value!.ownKey
@@ -338,7 +339,7 @@ class _CampaignCard extends StatelessWidget {
   final Broadcast b;
   @override
   Widget build(BuildContext context) {
-    String pct(int n, int of) => of == 0 ? '—' : '${(n * 100 / of).round()}%';
+    String pct(int n, int of) => of == 0 ? kNoValue : '${(n * 100 / of).round()}%';
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -400,9 +401,9 @@ class _ServiceCard extends ConsumerWidget {
             child: Row(children: [
               _Figure(r == null ? '…' : fmtMinutes(r.medianMinutes), 'Median reply'),
               _Figure(
-                  r?.withinTargetPct == null ? '—' : '${r!.withinTargetPct}%',
+                  r?.withinTargetPct == null ? kNoValue : '${r!.withinTargetPct}%',
                   'Within ${r?.targetMinutes ?? 15} min'),
-              _Figure(cs?.csatPct == null ? '—' : '${cs!.csatPct}%', 'CSAT'),
+              _Figure(cs?.csatPct == null ? kNoValue : '${cs!.csatPct}%', 'CSAT'),
             ]),
           ),
         ),

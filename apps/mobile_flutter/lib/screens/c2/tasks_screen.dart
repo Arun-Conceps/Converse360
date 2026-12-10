@@ -11,13 +11,6 @@ import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
 import '../../ui/notification_bell.dart';
 
-/// The customer spoke last: their message is newer than anything we sent.
-bool awaitingReply(Conversation c) {
-  final inb = c.lastInboundAt, last = c.lastMessageAt;
-  if (c.isClosed || inb == null) return false;
-  return last == null || !inb.isBefore(last.subtract(const Duration(seconds: 2)));
-}
-
 /// Free-text replies stop at 24h; under 4h left is worth doing now.
 Duration? windowLeft(Conversation c, DateTime now) {
   if (c.channel == Channel.web || c.lastInboundAt == null) return null;

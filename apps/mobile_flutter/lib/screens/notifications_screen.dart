@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/inbox_logic.dart';
+import '../core/models.dart';
 import '../core/models_more.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
+import '../state/data.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 
@@ -14,12 +16,24 @@ import '../ui/widgets.dart';
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
-  static (IconData, String) _kind(String type) => switch (type) {
-        'note_mention' => (Icons.alternate_email, 'Mention'),
-        'conversation_assigned' => (Icons.person_add_alt_1_outlined, 'Assigned to you'),
-        'automation' => (Icons.bolt_outlined, 'Automation'),
-        _ => (Icons.notifications_none, 'Update'),
-      };
+  static (IconData, String) _kind(
+    AppNotification x,
+    Map<String, Conversation> chats,
+    String me,
+  ) => switch (x.type) {
+    'note_mention' => (Icons.alternate_email, 'Mention'),
+    'conversation_assigned' => (
+      Icons.person_add_alt_1_outlined,
+      assignmentLabel(
+        chats[x.conversationId]?.assignedAgentId,
+        me,
+        known: chats.containsKey(x.conversationId),
+      ),
+    ),
+    'automation' => (Icons.bolt_outlined, 'Automation'),
+    'campaign_approval' => (Icons.fact_check_outlined, 'Campaign approval'),
+    _ => (Icons.notifications_none, 'Update'),
+  };
 
   static String _day(DateTime t) {
     final now = DateTime.now();
@@ -37,8 +51,11 @@ class NotificationsScreen extends ConsumerWidget {
       await markNotificationRead(x.id);
       ref.invalidate(notificationsProvider);
     }
-    if (x.conversationId != null && context.mounted) {
+    if (!context.mounted) return;
+    if (x.conversationId != null) {
       context.push('/chat/${x.conversationId}');
+    } else if (x.type == 'campaign_approval') {
+      context.push('/approvals');
     }
   }
 
@@ -46,6 +63,11 @@ class NotificationsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final n = ref.watch(notificationsProvider);
     final accountId = ref.watch(accountIdProvider);
+    final me = ref.watch(authProvider).userId ?? '';
+    final chats = {
+      for (final c in ref.watch(conversationsProvider).value ?? const <Conversation>[])
+        c.id: c,
+    };
     final unread = n.value?.where((x) => x.unread).length ?? 0;
     return Scaffold(
       appBar: AppBar(
@@ -53,7 +75,9 @@ class NotificationsScreen extends ConsumerWidget {
         leading: IconButton(
             tooltip: 'Back',
           icon: const Icon(Icons.chevron_left, size: 28),
-            onPressed: () => context.pop()),
+            // Opened from a notification tap there may be nothing below.
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go('/home')),
       ),
       body: n.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -107,7 +131,7 @@ class NotificationsScreen extends ConsumerWidget {
                         if (i > 0) const Divider(height: 1, indent: 70),
                         _Row(
                           x: g.value[i],
-                          kind: _kind(g.value[i].type),
+                          kind: _kind(g.value[i], chats, me),
                           onTap: () => _open(context, ref, g.value[i]),
                         ),
                       ],
@@ -142,10 +166,10 @@ class _TopBar extends StatelessWidget {
                     ? Icons.mark_email_unread_outlined
                     : Icons.done_all,
                 size: 16,
-                color: unread > 0 ? Colors.white : C.muted),
+                color: unread > 0 ? C.onAccent : C.muted),
             Text(unread > 0 ? '$unread unread' : 'All caught up',
                 style: TextStyle(
-                    color: unread > 0 ? Colors.white : C.muted,
+                    color: unread > 0 ? C.onAccent : C.muted,
                     fontWeight: FontWeight.w700,
                     fontSize: 13)),
           ]),
