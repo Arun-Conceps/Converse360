@@ -233,6 +233,12 @@ class MoreScreen extends ConsumerWidget {
                   ),
                 ),
                 _Row(
+                  icon: Icons.lock_outline,
+                  title: 'Change password',
+                  subtitle: 'Signs out your other devices',
+                  onTap: () => showChangePassword(context),
+                ),
+                _Row(
                   icon: Icons.logout,
                   title: 'Sign out',
                   subtitle: a.email ?? 'Sign out of this phone',
@@ -244,7 +250,7 @@ class MoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'Converse360 · version 1.6.0',
+                'Converse360 · version 1.6.1',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),
@@ -275,7 +281,35 @@ class MoreScreen extends ConsumerWidget {
         ],
       ),
     );
-    if (ok == true) await ref.read(authProvider.notifier).signOut();
+    if (ok != true || !context.mounted) return;
+    // QA-35: signing out takes a moment (drafts cleared, status set to
+    // Offline, session ended) and nothing on screen said so, which read as
+    // "the first tap did nothing". Say it is happening until the router
+    // takes this screen away.
+    final nav = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      useRootNavigator: true,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(spacing: 16, children: [
+            SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5)),
+            Text('Signing out…'),
+          ]),
+        ),
+      ),
+    );
+    try {
+      await ref.read(authProvider.notifier).signOut();
+    } catch (_) {
+      // Fall through: close the dialog so the person can try again.
+      if (nav.mounted && nav.canPop()) nav.pop();
+    }
   }
 }
 

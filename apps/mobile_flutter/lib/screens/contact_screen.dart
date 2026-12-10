@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/inbox_logic.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../state/auth.dart';
 import '../state/contact_detail.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
@@ -20,13 +21,45 @@ class ContactScreen extends ConsumerWidget {
   const ContactScreen({super.key, required this.contactId});
   final String contactId;
 
+  /// QA-20: notes could only be added from a chat, so a contact with no
+  /// conversation could never get one. Same write as the chat's note mode.
+  Future<void> _addNote(BuildContext context, WidgetRef ref) async {
+    final text = await showAppSheet<String>(
+      context,
+      builder: (_) => const _NoteSheet(),
+    );
+    final auth = ref.read(authProvider);
+    if (text == null || text.trim().isEmpty) return;
+    if (auth.accountId == null || auth.userId == null) return;
+    try {
+      await addNote(
+        accountId: auth.accountId!,
+        contactId: contactId,
+        userId: auth.userId!,
+        text: text.trim(),
+        mentionedUserIds: const [],
+      );
+      ref.invalidate(contactNotesProvider(contactId));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Note added')));
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not add the note.')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canWrite = ref.watch(authProvider).workspace?.role != 'viewer';
     final d = ref.watch(contactDetailProvider(contactId));
     final notes = ref.watch(contactNotesProvider(contactId)).value ?? const [];
     final members = ref.watch(membersProvider).value ?? const [];
     final nameOf = {
-      for (final m in members) m.userId: m.fullName ?? m.email ?? 'Teammate'
+      for (final m in members) m.userId: m.displayName
     };
     return Scaffold(
       appBar: AppBar(title: const Text('Contact')),
@@ -40,7 +73,10 @@ class ContactScreen extends ConsumerWidget {
           final phone = (c.phone ?? '').trim();
           final email = (c.email ?? '').trim();
           final ig = (c.igUsername ?? '').trim();
+          // One date style on this page (QA-20): "9 Dec 2026", and
+          // "9 Dec 2026, 5:15 PM" where the time matters.
           final date = DateFormat('d MMM yyyy');
+          final dateTime = DateFormat('d MMM yyyy, h:mm a');
           Future<void> open(String url) =>
               launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
           final channelUrl = switch (ch) {
@@ -111,20 +147,22 @@ class ContactScreen extends ConsumerWidget {
                 if ((c.company ?? '').isNotEmpty)
                   _Detail(Icons.business_outlined, c.company!, 'Company'),
                 if ((c.source ?? '').isNotEmpty && c.source != 'unknown')
-                  _Detail(Icons.source_outlined, c.source!, 'Source'),
+                  _Detail(Icons.source_outlined, contactSourceLabel(c.source!),
+                      'Source'),
                 if (c.createdAt != null)
                   _Detail(Icons.schedule, date.format(c.createdAt!.toLocal()),
                       'Customer since'),
                 if (x.lastMessageAt != null)
                   _Detail(Icons.visibility_outlined,
-                      date.format(x.lastMessageAt!.toLocal()), 'Last message'),
+                      dateTime.format(x.lastMessageAt!.toLocal()),
+                      'Last message'),
               ]),
               const SizedBox(height: 14),
               _Card(title: 'Notes', children: [
                 if (notes.isEmpty)
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 6),
-                    child: Text('No notes yet. Add one from the chat.',
+                    child: Text('No notes yet.',
                         style: TextStyle(color: C.muted)),
                   )
                 else
@@ -140,11 +178,20 @@ class ContactScreen extends ConsumerWidget {
                           children: [
                             Text(n.text, style: const TextStyle(color: _noteFg)),
                             Text(
-                                '${nameOf[n.userId] ?? 'Teammate'} · ${DateFormat.MMMd().add_jm().format(n.createdAt.toLocal())}',
+                                '${nameOf[n.userId] ?? 'Teammate'} · ${dateTime.format(n.createdAt.toLocal())}',
                                 style: const TextStyle(
                                     fontSize: 10.5, color: _noteFg)),
                           ]),
                     ),
+                if (canWrite)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => _addNote(context, ref),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add note'),
+                    ),
+                  ),
               ]),
             ],
           );
@@ -242,4 +289,48 @@ class _Detail extends StatelessWidget {
           ),
         ]),
       );
+}
+
+class _NoteSheet extends StatefulWidget {
+  const _NoteSheet();
+  @override
+  State<_NoteSheet> createState() => _NoteSheetState();
+}
+
+class _NoteSheetState extends State<_NoteSheet> {
+  final _text = TextEditingController();
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        const Text('Add a note',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        Text('Only your team sees notes. They never reach the customer.',
+            style: TextStyle(color: C.muted, fontSize: 12.5)),
+        TextField(
+          controller: _text,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 6,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(hintText: 'Write a note'),
+        ),
+        AppButton('Save note',
+            primary: true,
+            onPressed: _text.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(context, _text.text)),
+      ],
+    ),
+  );
 }

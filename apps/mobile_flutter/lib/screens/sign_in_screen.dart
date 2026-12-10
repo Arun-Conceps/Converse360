@@ -58,6 +58,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
 
   Future<void> _submit() async {
     if (!_canSubmit || _busy) return;
+    // QA-05: say "that is not an email" here, not after a round trip that
+    // answers "Invalid login credentials" and sends them hunting for a typo
+    // in the password.
+    if (!isValidEmail(_email.text)) {
+      setState(() => _error = 'Enter a valid email address, like name@company.com.');
+      HapticFeedback.mediumImpact();
+      _shake.forward(from: 0);
+      return;
+    }
     FocusScope.of(context).unfocus();
     TextInput.finishAutofillContext();
     setState(() {
@@ -83,6 +92,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
     }
   }
 
+  /// QA-05: recovery. The emailed link opens the web reset form.
+  Future<void> _forgot() async {
+    FocusScope.of(context).unfocus();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ForgotSheet(initialEmail: _email.text.trim()),
+    );
+  }
+
   /// Fade + rise, starting at [begin] (0..1) of the entrance timeline.
   Widget _stagger(double begin, Widget child) {
     final a = CurvedAnimation(
@@ -104,8 +124,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
   Widget build(BuildContext context) {
     final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
 
+    // QA-12: every surface follows the theme. This screen was hard-coded
+    // white while its text followed Dark mode, so the heading drew
+    // near-white on white.
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: C.bg,
       body: Stack(
         children: [
           // Drifting brand-colour glows behind everything.
@@ -180,10 +203,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
     return Container(
       width: double.infinity,
       constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        boxShadow: [
+      decoration: BoxDecoration(
+        color: C.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        boxShadow: const [
           BoxShadow(
               color: Color(0x1A0B7A5C), blurRadius: 36, offset: Offset(0, -10)),
         ],
@@ -221,6 +244,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   autocorrect: false,
+                  // Shared phones: the keyboard must not learn one person's
+                  // email and suggest it in another person's fields (QA-02).
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
                   autofillHints: const [
                     AutofillHints.email,
                     AutofillHints.username
@@ -264,6 +291,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
                   ),
                   onChanged: (_) => setState(() => _error = null),
                   onSubmitted: (_) => _submit(),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy ? null : _forgot,
+                  child: const Text('Forgot password?'),
                 ),
               ),
               AnimatedSize(
@@ -420,10 +454,10 @@ class _ChatPreview extends StatelessWidget {
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: C.surface,
                   boxShadow: shadow,
-                  borderRadius: BorderRadius.only(
+                  borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(16),
                     topRight: Radius.circular(16),
                     bottomRight: Radius.circular(16),
@@ -469,10 +503,10 @@ class _ChatPreview extends StatelessWidget {
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: C.surface,
                   boxShadow: shadow,
-                  borderRadius: BorderRadius.only(
+                  borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(16),
                     topRight: Radius.circular(16),
                     bottomRight: Radius.circular(16),
@@ -518,4 +552,106 @@ class _TypingDots extends StatelessWidget {
           }),
         ),
       );
+}
+
+
+/// "Forgot password?": asks for the email and sends the recovery link.
+/// The reply is the same whether or not the address has an account, so the
+/// sheet cannot be used to find out who is a customer.
+class _ForgotSheet extends ConsumerStatefulWidget {
+  const _ForgotSheet({required this.initialEmail});
+  final String initialEmail;
+  @override
+  ConsumerState<_ForgotSheet> createState() => _ForgotSheetState();
+}
+
+class _ForgotSheetState extends ConsumerState<_ForgotSheet> {
+  late final _email = TextEditingController(text: widget.initialEmail);
+  bool _busy = false;
+  bool _sent = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (!isValidEmail(_email.text)) {
+      setState(() => _error = 'Enter a valid email address.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final msg =
+        await ref.read(authProvider.notifier).sendPasswordReset(_email.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = msg;
+      _sent = msg == null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          24, 0, 24, 24 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: _sent
+            ? [
+                Icon(Icons.mark_email_read_outlined, size: 40, color: C.accent),
+                Text('Check your email',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w800, color: C.fg)),
+                Text(
+                  'If ${_email.text.trim()} has an account, a link to set a new '
+                  'password is on its way. Open it, choose a new password, then '
+                  'sign in here with it.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: C.muted, height: 1.4),
+                ),
+                AppButton('Done',
+                    primary: true, onPressed: () => Navigator.pop(context)),
+              ]
+            : [
+                Text('Reset your password',
+                    style: TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w800, color: C.fg)),
+                Text(
+                  'We will email you a link to choose a new password.',
+                  style: TextStyle(color: C.muted, height: 1.4),
+                ),
+                TextField(
+                  controller: _email,
+                  enabled: !_busy,
+                  autofocus: widget.initialEmail.isEmpty,
+                  keyboardType: TextInputType.emailAddress,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  textInputAction: TextInputAction.send,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
+                  ),
+                  onChanged: (_) => setState(() => _error = null),
+                  onSubmitted: (_) => _send(),
+                ),
+                if (_error != null)
+                  Text(_error!, style: TextStyle(color: C.bad, fontSize: 13.5)),
+                AppButton('Send reset link',
+                    primary: true, loading: _busy, onPressed: _send),
+              ],
+      ),
+    );
+  }
 }

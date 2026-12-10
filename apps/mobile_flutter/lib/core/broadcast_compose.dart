@@ -37,17 +37,17 @@ class ComposeTemplate {
   String? get unsupportedReason {
     final h = (headerType ?? '').toUpperCase();
     if (h == 'IMAGE' || h == 'VIDEO' || h == 'DOCUMENT') {
-      return 'Needs a header file — send it from the web';
+      return 'Needs a header file. Send it from the web';
     }
-    if (h == 'LOCATION') return 'Needs a location pin — send it from the web';
+    if (h == 'LOCATION') return 'Needs a location pin. Send it from the web';
     if (h == 'TEXT' && (headerContent ?? '').contains('{{')) {
-      return 'Has a header variable — send it from the web';
+      return 'Has a header variable. Send it from the web';
     }
     final b = buttons;
     if (b is List) {
       for (final x in b) {
         if (x is Map && '${x['url'] ?? ''}'.contains('{{')) {
-          return 'Has a button variable — send it from the web';
+          return 'Has a button variable. Send it from the web';
         }
       }
     }
@@ -127,7 +127,7 @@ String? scheduleError(DateTime at, DateTime now) {
   final lead = at.difference(now);
   if (lead < minScheduleLead) return 'Pick a time at least a minute from now.';
   if (lead > maxScheduleAhead) {
-    return 'Broadcasts can be scheduled up to 90 days ahead.';
+    return 'Campaigns can be scheduled up to 90 days ahead.';
   }
   return null;
 }

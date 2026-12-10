@@ -72,7 +72,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
       final t = inbound.value;
       if (t == null) return ('No messages yet', PillTone.plain);
       final age = DateTime.now().difference(t);
-      return ('${relativeTime(t)} ago',
+      return (timeAgo(t),
           age.inDays >= 3 ? PillTone.warn : PillTone.ok);
     }
 
@@ -93,7 +93,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
         };
 
     final checks = [
-      ('WhatsApp number', waState(), wa.value?.phone ?? wa.value?.message),
+      ('WhatsApp number', waState(), wa.value?.summary),
       ('Number quality rating', quality(), 'As rated by Meta'),
       ('Message templates', tpl(), 'Synced with Meta'),
       ('Inbound messages', inboundState(), 'Last customer message received'),
@@ -114,7 +114,7 @@ class _HealthScreenState extends ConsumerState<HealthScreen> {
           Kpi(allGood ? 'Healthy' : 'Attention', 'Account health'),
         ]),
         SectionLabel('Connection checks',
-            trailing: Text('Checked ${relativeTime(_checkedAt)} ago',
+            trailing: Text('Checked ${timeAgo(_checkedAt)}',
                 style: TextStyle(color: C.muted, fontSize: 12))),
         MenuGroup([
           for (final c in checks)

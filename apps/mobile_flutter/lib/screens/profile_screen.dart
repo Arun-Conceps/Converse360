@@ -60,7 +60,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       imageQuality: 85,
       maxWidth: 800,
     );
-    if (f != null) setState(() => _photo = File(f.path));
+    if (f == null || !mounted) return;
+    // QA-06: a picked photo used to sit in this screen until "Save changes",
+    // and leaving discarded it without a word. It is saved now, on its own:
+    // the stored name goes with it, so an unfinished name edit is not
+    // committed by accident.
+    final photo = File(f.path);
+    setState(() {
+      _photo = photo;
+      _busy = true;
+    });
+    try {
+      final stored = ref.read(myProfileProvider).value?.name ?? '';
+      await saveMyProfile(ref, name: stored, photo: photo);
+      if (mounted) toast(context, 'Photo updated');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _photo = null);
+        toast(context, 'Could not save the photo. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// The name differs from what is saved.
+  bool get _dirty {
+    final saved = ref.read(myProfileProvider).value?.name ?? '';
+    return _loaded && _name.text.trim() != saved.trim();
+  }
+
+  Future<bool> _confirmDiscard() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard your changes?'),
+        content: const Text('Your new name has not been saved.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   Future<void> _save() async {
@@ -70,11 +118,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
     setState(() => _busy = true);
     try {
-      await saveMyProfile(ref, name: _name.text, photo: _photo);
-      if (mounted) {
-        setState(() => _photo = null);
-        toast(context, 'Profile saved');
-      }
+      // The photo, if any, was saved when it was picked.
+      await saveMyProfile(ref, name: _name.text);
+      if (mounted) toast(context, 'Profile saved');
     } catch (e) {
       if (mounted) toast(context, 'Could not save: $e');
     } finally {
@@ -90,7 +136,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _loaded = true;
     }
     final role = ref.watch(authProvider).workspace?.role ?? '';
-    return Scaffold(
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmDiscard() && context.mounted) {
+          _name.text = ref.read(myProfileProvider).value?.name ?? '';
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text('My profile')),
       body: MaxWidth(
         child: ListView(
@@ -157,6 +212,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   TextField(
                     controller: _name,
+                    // Rebuild so PopScope knows whether there is an edit.
+                    onChanged: (_) => setState(() {}),
                     textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(
                       labelText: 'Full name *',
@@ -181,14 +238,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       prefixIcon: Icon(Icons.badge_outlined),
                     ),
                   ),
-                  AppButton('Save changes', loading: _busy, onPressed: _save),
+                  AppButton('Save changes',
+                      primary: _dirty, loading: _busy, onPressed: _save),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            const FingerprintCard(),
-            const SizedBox(height: 14),
-            const AppearanceCard(),
             const SizedBox(height: 14),
             Container(
               decoration: cardDecoration(radius: 22),
@@ -204,15 +258,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 subtitle: const Text('Signs out your other devices'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => showAppSheet<void>(
-                  context,
-                  builder: (_) => const _ChangePassword(),
-                ),
+                onTap: () => showChangePassword(context),
               ),
             ),
+            const SizedBox(height: 14),
+            const FingerprintCard(),
+            const SizedBox(height: 14),
+            const AppearanceCard(),
+            const SizedBox(height: 14),
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -224,15 +281,9 @@ class FingerprintCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final on = ref.watch(appLockProvider).enabled;
     Future<void> toggle(bool v) async {
-      final ok = await ref.read(appLockProvider.notifier).setEnabled(v);
-      if (!ok && context.mounted) {
-        toast(
-          context,
-          v
-              ? 'Set up a fingerprint or screen lock on this phone first.'
-              : 'Could not confirm it is you.',
-        );
-      }
+      final r = await ref.read(appLockProvider.notifier).setEnabled(v);
+      final msg = lockResultMessage(r, turningOn: v);
+      if (msg != null && context.mounted) toast(context, msg);
     }
 
     return Container(
@@ -257,89 +308,125 @@ class FingerprintCard extends ConsumerWidget {
   }
 }
 
-class _ChangePassword extends StatefulWidget {
-  const _ChangePassword();
+/// Opens "Change password" (QA-04). Reachable from My profile and from
+/// More → Account, because at the bottom of My profile alone it went
+/// unfound in QA.
+Future<void> showChangePassword(BuildContext context) =>
+    showAppSheet<void>(context, builder: (_) => const ChangePasswordSheet());
+
+/// Asks for the CURRENT password as well as the new one, like the web form:
+/// without it, anyone holding an unlocked phone could take the account over
+/// (the earlier sheet went straight to `updateUser`).
+class ChangePasswordSheet extends ConsumerStatefulWidget {
+  const ChangePasswordSheet({super.key});
   @override
-  State<_ChangePassword> createState() => _ChangePasswordState();
+  ConsumerState<ChangePasswordSheet> createState() =>
+      _ChangePasswordSheetState();
 }
 
-class _ChangePasswordState extends State<_ChangePassword> {
+class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
+  final _current = TextEditingController();
   final _pw = TextEditingController();
   final _again = TextEditingController();
   bool _busy = false;
   bool _show = false;
+  String? _error;
 
   @override
   void dispose() {
+    _current.dispose();
     _pw.dispose();
     _again.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_pw.text.length < 8) {
-      toast(context, 'Use at least 8 characters');
+    if (_current.text.isEmpty) {
+      setState(() => _error = 'Enter your current password.');
       return;
     }
-    if (_pw.text != _again.text) {
-      toast(context, 'The two passwords do not match');
+    final problem =
+        newPasswordProblem(_pw.text, _again.text, current: _current.text);
+    if (problem != null) {
+      setState(() => _error = problem);
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final msg = await ref
+        .read(authProvider.notifier)
+        .changePassword(_current.text, _pw.text);
+    if (!mounted) return;
+    if (msg != null) {
+      setState(() {
+        _busy = false;
+        _error = msg;
+      });
+      return;
+    }
+    // Keep this phone signed in; end every other session. Best effort: the
+    // password has already changed, which is what the person asked for.
     try {
-      final auth = Supabase.instance.client.auth;
-      await auth.updateUser(UserAttributes(password: _pw.text));
-      // Keep this phone signed in; end every other session.
-      await auth.signOut(scope: SignOutScope.others);
-      if (mounted) {
-        Navigator.of(context).pop();
-        toast(context, 'Password changed. Other devices were signed out.');
-      }
-    } on AuthException catch (e) {
-      if (mounted) toast(context, e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+      await Supabase.instance.client.auth.signOut(scope: SignOutScope.others);
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    toast(context, 'Password changed. Other devices were signed out.');
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 12,
-    children: [
-      const Text(
-        'Change password',
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-      ),
+  Widget _field(TextEditingController c, String label, List<String> hints,
+          {bool eye = false}) =>
       TextField(
-        controller: _pw,
+        controller: c,
+        enabled: !_busy,
         obscureText: !_show,
-        autofillHints: const [AutofillHints.newPassword],
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofillHints: hints,
+        onChanged: (_) => setState(() => _error = null),
         decoration: InputDecoration(
-          labelText: 'New password',
+          labelText: label,
           prefixIcon: const Icon(Icons.lock_outline),
-          suffixIcon: IconButton(
-            tooltip: _show ? 'Hide password' : 'Show password',
-            icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
-            onPressed: () => setState(() => _show = !_show),
-          ),
+          suffixIcon: eye
+              ? IconButton(
+                  tooltip: _show ? 'Hide passwords' : 'Show passwords',
+                  icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _show = !_show),
+                )
+              : null,
         ),
-      ),
-      TextField(
-        controller: _again,
-        obscureText: !_show,
-        decoration: const InputDecoration(
-          labelText: 'Confirm new password',
-          prefixIcon: Icon(Icons.lock_outline),
+      );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        const Text(
+          'Change password',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
-      ),
-      Text(
-        'Other phones and browsers signed in to this account '
-        'will be signed out.',
-        style: TextStyle(color: C.muted, fontSize: 12.5),
-      ),
-      AppButton('Change password', loading: _busy, onPressed: _save),
-    ],
+        _field(_current, 'Current password', const [AutofillHints.password],
+            eye: true),
+        _field(_pw, 'New password', const [AutofillHints.newPassword]),
+        _field(_again, 'Confirm new password',
+            const [AutofillHints.newPassword]),
+        if (_error != null)
+          Text(_error!, style: TextStyle(color: C.bad, fontSize: 13.5)),
+        Text(
+          'At least $minPasswordLength characters. Other phones and browsers '
+          'signed in to this account will be signed out.',
+          style: TextStyle(color: C.muted, fontSize: 12.5),
+        ),
+        AppButton('Change password',
+            primary: true, loading: _busy, onPressed: _save),
+      ],
+    ),
   );
 }
 

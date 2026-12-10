@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
-import '../core/api.dart';
+import '../core/campaign_report.dart';
 import '../core/models_more.dart';
 import '../state/access.dart';
 import '../state/auth.dart';
@@ -11,6 +10,7 @@ import '../core/theme.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
+import 'c2/campaign_screens.dart' show showCampaignReport;
 
 /// Broadcast reports, the template list, and "New broadcast" (spec 3.5).
 ///
@@ -28,11 +28,15 @@ class SendScreen extends ConsumerStatefulWidget {
 class _SendScreenState extends ConsumerState<SendScreen> {
   bool _reports = true;
 
-  static int _pct(int part, int whole) =>
-      whole == 0 ? 0 : (part * 100 / whole).round();
-
-  EdgeInsets _listPadding(BuildContext context) =>
-      EdgeInsets.fromLTRB(16, 4, 16, 16 + MediaQuery.paddingOf(context).bottom);
+  // The last card must clear the "New campaign" button as well as the bar.
+  EdgeInsets _listPadding(BuildContext context) => EdgeInsets.fromLTRB(
+    16,
+    4,
+    16,
+    16 +
+        MediaQuery.paddingOf(context).bottom +
+        (currentAccess(ref).createCampaigns ? 72 : 0),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -42,11 +46,22 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       ),
       // Only Campaign Managers (or owners/admins) create campaigns; an
       // approver without that grant reviews here but cannot start one.
+      //
+      // QA-01: this tab sits inside the shell, whose Scaffold extends the
+      // body BEHIND the floating nav bar. The bar's height arrives here as
+      // the body's bottom `padding`, but FAB placement reads `viewPadding`,
+      // which does not include it — so the button was drawn under the bar.
+      // Lift it by that padding.
       floatingActionButton: currentAccess(ref).createCampaigns
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push('/broadcasts/new'),
-              icon: const Icon(Icons.campaign_outlined),
-              label: const Text('New campaign'),
+          ? Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom,
+              ),
+              child: FloatingActionButton.extended(
+                onPressed: () => context.push('/broadcasts/new'),
+                icon: const Icon(Icons.campaign_outlined),
+                label: const Text('New campaign'),
+              ),
             )
           : null,
       body: MaxWidth(
@@ -72,12 +87,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final b = ref.watch(broadcastsProvider);
     return b.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => EmptyState('Could not load broadcasts', hint: '$e'),
+      error: (e, _) => EmptyState('Could not load campaigns', hint: '$e'),
       data: (list) => list.isEmpty
           ? const _Empty(
               icon: Icons.campaign_outlined,
-              title: 'No broadcasts yet',
-              hint: 'Tap New broadcast to send one. Results show here.',
+              title: 'No campaigns yet',
+              hint: 'Tap New campaign to send one. Results show here.',
             )
           : RefreshIndicator(
               onRefresh: () async => ref.refresh(broadcastsProvider.future),
@@ -92,223 +107,36 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     );
   }
 
-  Future<void> _cancel(Broadcast x) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cancel this broadcast?'),
-        content: Text(
-          x.status == 'paused'
-              ? '"${x.name}" stops here. Recipients not yet reached will not get it.'
-              : '"${x.name}" will not be sent.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep it'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancel broadcast'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      await ref
-          .read(apiProvider)
-          .request('POST', '/whatsapp/broadcasts/${x.id}/cancel');
-      ref.invalidate(broadcastsProvider);
-      if (!mounted) return;
-      Navigator.of(context).maybePop(); // close the report sheet
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Broadcast cancelled.')));
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not reach the server.')),
-        );
-      }
-    }
-  }
-
-  bool get _canOperate {
-    final a = currentAccess(ref);
-    return a.createCampaigns || a.approveCampaigns;
-  }
-
-  Future<void> _operate(Broadcast x, String action) async {
-    try {
-      await ref
-          .read(apiProvider)
-          .request('POST', '/whatsapp/broadcasts/${x.id}/$action');
-      ref.invalidate(broadcastsProvider);
-      if (!mounted) return;
-      Navigator.of(context).maybePop(); // close the report sheet
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            action == 'pause' ? 'Campaign paused.' : 'Campaign resumed.',
-          ),
-        ),
-      );
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not reach the server.')),
-        );
-      }
-    }
-  }
-
-  void _report(Broadcast x) {
-    Widget stat(IconData icon, String label, int v, {int? of}) => Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: C.surface2,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        spacing: 10,
-        children: [
-          IconTile(icon, size: 36),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$v',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  of == null ? label : '$label · ${_pct(v, of)}%',
-                  style: TextStyle(fontSize: 12, color: C.muted),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-    showAppSheet<void>(
-      context,
-      builder: (_) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10,
-        children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                x.name,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              StatusChip(x.status),
-            ],
-          ),
-          Row(
-            spacing: 6,
-            children: [
-              Icon(Icons.description_outlined, size: 16, color: C.muted),
-              Expanded(
-                child: Text(
-                  'Template: ${x.templateName}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: C.muted),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          ResponsiveGrid(
-            children: [
-              stat(Icons.send_outlined, 'Sent', x.sent),
-              stat(Icons.done_all, 'Delivered', x.delivered, of: x.sent),
-              stat(Icons.visibility_outlined, 'Read', x.read, of: x.sent),
-              stat(Icons.reply_outlined, 'Replied', x.replied, of: x.sent),
-            ],
-          ),
-          // Migration 115: a running campaign can be paused and resumed;
-          // a paused or scheduled one can be cancelled. The server
-          // decides; these buttons only appear where it would agree.
-          if (_canOperate &&
-              (x.status == 'queued' || x.status == 'sending'))
-            AppButton(
-              'Pause sending',
-              onPressed: () => _operate(x, 'pause'),
-            ),
-          if (_canOperate && x.status == 'paused') ...[
-            AppButton(
-              'Resume sending',
-              primary: true,
-              onPressed: () => _operate(x, 'resume'),
-            ),
-            const Text(
-              'Paused: nobody else receives it until you resume. Messages already sent stay sent.',
-              style: TextStyle(fontSize: 12.5),
-            ),
-          ],
-          if (x.status == 'scheduled' || (_canOperate && x.status == 'paused'))
-            AppButton(
-              x.status == 'paused'
-                  ? 'Cancel the rest'
-                  : 'Cancel scheduled broadcast',
-              danger: true,
-              onPressed: () => _cancel(x),
-            ),
-          if (x.failed > 0)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: C.badSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                spacing: 8,
-                children: [
-                  Icon(Icons.error_outline, color: C.bad, size: 18),
-                  Expanded(
-                    child: Text(
-                      '${x.failed} messages failed to send',
-                      style: TextStyle(
-                        color: C.bad,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  /// The shared, live sheet (campaign_screens.dart): one set of numbers
+  /// for a campaign wherever it is opened (QA-08, QA-36).
+  void _report(Broadcast x) => showCampaignReport(context, x);
 
   // ---- templates -------------------------------------------------------------
 
+  bool _synced = false;
+
+  /// QA-31: template statuses are a copy of Meta's, refreshed only when
+  /// somebody syncs, so a template Meta had approved still read "Pending"
+  /// next to a campaign that used it. Admins sync from Meta here (the API
+  /// route is admin-only); everyone else re-reads the stored copy.
+  Future<void> _refreshTemplates() async {
+    final role = ref.read(authProvider).workspace?.role;
+    if (role == 'owner' || role == 'admin') {
+      try {
+        await ref.read(apiProvider).request('POST', '/whatsapp/templates/sync');
+      } catch (_) {
+        // The stored copy is still worth showing.
+      }
+    }
+    ref.invalidate(templatesProvider);
+    await ref.read(templatesProvider.future);
+  }
+
   Widget _templatesList() {
+    if (!_synced) {
+      _synced = true;
+      Future.microtask(_refreshTemplates);
+    }
     final t = ref.watch(templatesProvider);
     return t.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -320,7 +148,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               hint: 'WhatsApp templates you create on the web show up here.',
             )
           : RefreshIndicator(
-              onRefresh: () async => ref.refresh(templatesProvider.future),
+              onRefresh: _refreshTemplates,
               child: ListView.separated(
                 padding: _listPadding(context),
                 itemCount: list.length,
@@ -398,11 +226,11 @@ class _Segmented extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 6,
                 children: [
-                  Icon(icon, size: 18, color: on ? Colors.white : C.muted),
+                  Icon(icon, size: 18, color: on ? C.onAccent : C.muted),
                   Text(
                     label,
                     style: TextStyle(
-                      color: on ? Colors.white : C.muted,
+                      color: on ? C.onAccent : C.muted,
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
                     ),
@@ -435,8 +263,8 @@ class _BroadcastCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheduled = x.status == 'scheduled' && x.scheduledAt != null;
-    final readPct = _SendScreenState._pct(x.read, x.sent);
+    final out = wentOut(x);
+    final readPct = x.total == 0 ? 0 : (x.read * 100 / x.total).round();
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -470,11 +298,7 @@ class _BroadcastCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          scheduled
-                              ? 'Goes out ${DateFormat.MMMd().add_jm().format(x.scheduledAt!.toLocal())}'
-                              : DateFormat.yMMMd().format(
-                                  x.createdAt.toLocal(),
-                                ),
+                          campaignWhen(x),
                           style: TextStyle(
                             color: C.muted,
                             fontSize: 12.5,
@@ -486,11 +310,16 @@ class _BroadcastCard extends StatelessWidget {
                   StatusChip(x.status),
                 ],
               ),
-              if (!scheduled && x.status != 'draft') ...[
+              // QA-30: before it goes out, the audience size is the number
+              // that matters; zeros for sent/read said nothing.
+              if (!out)
+                _Metric(Icons.groups_2_outlined, '${x.total}',
+                    x.total == 1 ? 'recipient' : 'recipients'),
+              if (out) ...[
                 Row(
                   spacing: 16,
                   children: [
-                    _Metric(Icons.send_outlined, '${x.sent}', 'sent'),
+                    _Metric(Icons.send_outlined, '${x.sent}/${x.total}', 'sent'),
                     _Metric(Icons.visibility_outlined, '$readPct%', 'read'),
                     if (x.replied > 0)
                       _Metric(Icons.reply_outlined, '${x.replied}', 'replied'),

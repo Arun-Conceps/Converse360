@@ -161,7 +161,7 @@ class TeamScreen extends ConsumerWidget {
         ],
         const SectionLabel('Permission framework'),
         const Callout(
-            'Owner and Admin manage people, billing and broadcasts. Agents work '
+            'Owner and Admin manage people, billing and campaigns. Agents work '
             'the inbox. Viewers can read but not change anything. Every change '
             'is checked again by the server, and nobody can raise their own role.'),
       ]),
@@ -284,7 +284,7 @@ class TeamScreen extends ConsumerWidget {
   }
 }
 
-class MemberRow extends StatelessWidget {
+class MemberRow extends ConsumerWidget {
   const MemberRow(
       {super.key, required this.member, this.load, this.onTap, this.department});
   final Member member;
@@ -292,7 +292,13 @@ class MemberRow extends StatelessWidget {
   final String? department;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => MenuRow(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = shownAvailabilityOf(
+      member.availability,
+      ref.watch(presenceProvider).value?[member.userId],
+      suspended: member.suspended,
+    );
+    return MenuRow(
         icon: Icons.person,
         leading: Stack(clipBehavior: Clip.none, children: [
           AppAvatar(member.name, size: 42),
@@ -300,12 +306,12 @@ class MemberRow extends StatelessWidget {
               right: -1,
               bottom: -1,
               child: AvailabilityDot(
-                  member.suspended ? 'offline' : member.availability,
+                  shown,
                   size: 13)),
         ]),
         title: member.name,
         subtitle:
-            '${roleLabel(member.role)}${department == null ? '' : ' · $department'} · ${member.suspended ? 'Suspended' : availabilityLabels[member.availability] ?? member.availability} · ${load?.open ?? 0} open · ${load?.total ?? 0} handled',
+            '${roleLabel(member.role)}${department == null ? '' : ' · $department'} · ${member.suspended ? 'Suspended' : availabilityLabels[shown] ?? shown} · ${load?.open ?? 0} open · ${load?.total ?? 0} handled',
         onTap: onTap,
         trailing: Pill(member.suspended ? 'Suspended' : roleLabel(member.role),
             tone: member.suspended
@@ -314,6 +320,7 @@ class MemberRow extends StatelessWidget {
                 ? PillTone.ok
                 : PillTone.plain),
       );
+  }
 }
 
 // ---- invite -----------------------------------------------------------------
@@ -435,6 +442,19 @@ class _MemberSheet extends ConsumerStatefulWidget {
 }
 
 class _MemberSheetState extends ConsumerState<_MemberSheet> {
+  /// The member as last read. QA-26: the sheet used to show the snapshot it
+  /// opened with, so every change had to close it — each toggle threw the
+  /// admin out mid-task. It re-reads after a change and stays open.
+  late Member _m = widget.member;
+
+  Future<void> _reload() async {
+    ref.invalidate(teamProvider);
+    final team = await ref.read(teamProvider.future);
+    for (final t in team) {
+      if (t.userId == _m.userId && mounted) setState(() => _m = t);
+    }
+  }
+
   bool _busy = false;
 
   Future<void> _setRole(String role) async {
@@ -443,11 +463,8 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
       await ref.read(apiProvider).request(
           'PATCH', '/account/members/${widget.member.userId}',
           body: {'role': role});
-      ref.invalidate(teamProvider);
-      if (mounted) {
-        Navigator.of(context).pop();
-        toast(context, '${widget.member.name} is now ${roleLabel(role)}');
-      }
+      await _reload();
+      if (mounted) toast(context, '${_m.name} is now ${roleLabel(role)}');
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message);
     } finally {
@@ -559,7 +576,30 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
 
   /// PUT /account/members/:id/capabilities — the whole set, server-cleaned.
   Future<void> _setCapability(String cap, bool on) async {
-    final m = widget.member;
+    final m = _m;
+    // Granting lets an agent start (or release) campaigns that cost money,
+    // so it is confirmed; taking it away is not.
+    if (on) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Let ${m.name} ${_capabilityVerb[cap]}?'),
+          content: Text(cap == 'campaign_manager'
+              ? 'They will be able to create and schedule campaigns to your contacts. '
+                  'Your approval settings still apply.'
+              : 'They will be able to approve campaigns, which sends them to customers.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Allow')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     final next = {...m.capabilities};
     on ? next.add(cap) : next.remove(cap);
     setState(() => _busy = true);
@@ -567,9 +607,8 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
       await ref.read(apiProvider).request(
           'PUT', '/account/members/${m.userId}/capabilities',
           body: {'capabilities': next.toList()});
-      ref.invalidate(teamProvider);
+      await _reload();
       if (mounted) {
-        Navigator.of(context).pop();
         toast(context, on
             ? '${m.name} can now ${_capabilityVerb[cap]}'
             : '${m.name} can no longer ${_capabilityVerb[cap]}');
@@ -588,12 +627,9 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
       await ref.read(apiProvider).request(
           'PUT', '/account/members/${widget.member.userId}/scope',
           body: body);
-      ref.invalidate(teamProvider);
       ref.invalidate(departmentsProvider);
-      if (mounted) {
-        Navigator.of(context).pop();
-        toast(context, done);
-      }
+      await _reload();
+      if (mounted) toast(context, done);
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message);
     } finally {
@@ -611,11 +647,8 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     try {
       await ref.read(apiProvider).request(
           'POST', '/account/members/${widget.member.userId}/reactivate');
-      ref.invalidate(teamProvider);
-      if (mounted) {
-        Navigator.of(context).pop();
-        toast(context, '${widget.member.name} is active again');
-      }
+      await _reload();
+      if (mounted) toast(context, '${_m.name} is active again');
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message);
     } finally {
@@ -692,7 +725,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.member;
+    final m = _m;
     final a = ref.watch(authProvider);
     final load = ref.watch(assignmentLoadProvider).value?[m.userId];
     final isMe = m.userId == a.userId;
@@ -714,7 +747,10 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
       KeyValueRow('Role', roleLabel(m.role)),
       KeyValueRow('Status', m.suspended
           ? 'Suspended since ${fmtDate(m.suspendedAt)}'
-          : availabilityLabels[m.availability] ?? m.availability),
+          : availabilityLabels[shownAvailabilityOf(m.availability,
+                  ref.watch(presenceProvider).value?[m.userId],
+                  suspended: m.suspended)] ??
+              m.availability),
       KeyValueRow('Open conversations', '${load?.open ?? 0}'),
       KeyValueRow('Conversations handled', '${load?.total ?? 0}'),
       KeyValueRow('Joined', fmtDate(m.joinedAt)),

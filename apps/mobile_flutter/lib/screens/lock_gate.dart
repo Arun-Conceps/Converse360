@@ -50,11 +50,11 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appLockProvider);
-    if (!s.loaded) return const ColoredBox(color: Colors.white);
+    if (!s.loaded) return ColoredBox(color: C.bg);
     if (!s.locked) return widget.child;
     WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: C.bg,
       body: SafeArea(
         child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, spacing: 20, children: [

@@ -210,12 +210,20 @@ export class WhatsappConnectController {
     try {
       accessToken = decrypt(config.access_token);
     } catch {
+      // The operational cause (the server's encryption key no longer matches
+      // the one this token was saved with) belongs in OUR log, never in a
+      // response: this message is rendered verbatim to customers on the web
+      // and the phone, and naming an environment variable there told them
+      // about our deployment rather than what to do (QA-03).
+      this.logger.error(
+        `whatsapp_config token for account ${account.accountId} could not be decrypted — ENCRYPTION_KEY differs from the one it was saved with.`,
+      );
       return res.status(HttpStatus.OK).json({
         connected: false,
         reason: 'token_corrupted',
         needs_reset: true,
         message:
-          'The stored access token cannot be decrypted with the current ENCRYPTION_KEY.',
+          'Your WhatsApp connection needs to be set up again. Reconnect your number in Settings → WhatsApp.',
       });
     }
 

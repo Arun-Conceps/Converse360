@@ -1062,6 +1062,33 @@ API-only, account-scoped by hand (Prisma bypasses RLS).
   credited `ai_credit_orders`. RLS on, zero policies. These are receipts,
   not GST invoices. ⚠️ The admin panel's "money is derived" rule still
   holds for MRR; this table is history, not a revenue source of truth.
+- **Mobile QA round (build 1.4.0 report, QA-01…36) — traps fixed, keep them fixed:**
+  - ⚠️ The shell Scaffold uses `extendBody: true`, so a tab's own FAB sits
+    UNDER the floating nav bar unless lifted by `MediaQuery.paddingOf(context).bottom`
+    (FAB placement reads `viewPadding`, which does not include the bar).
+  - ⚠️ A list search box must not be an autofill target: the sign-in form
+    saves its credential, and a default `TextField` let Android offer the
+    previous person's email in the next person's Inbox search. `SearchField`
+    sets `autofillHints: null` and no IME learning.
+  - ⚠️ Never render an API `message` verbatim on the phone; map the `reason`
+    code (`WhatsAppHealth.summary`). `GET /whatsapp/config` used to name
+    `ENCRYPTION_KEY` to customers. A `token_corrupted` on staging usually means
+    staging's `ENCRYPTION_KEY` differs from production's — they share one DB.
+  - **Campaign numbers have ONE rule set** (`lib/core/campaign_report.dart`):
+    totals count only campaigns that went out, every percentage is of
+    recipients, and there is ONE live campaign sheet (`showCampaignReport`).
+    Sheets open on the ROOT navigator; `Navigator.of(context)` from the page
+    pops the wrong one.
+  - ⚠️ `broadcasts` is NOT in the `supabase_realtime` publication, so its
+    realtime subscription never fires; the phone re-reads on a timer instead.
+  - **Team "Online" is presence, not the self-set status.** `member_presence`
+    (024/095) is heartbeated by the web and, since this round, the phone
+    (`presenceHeartbeatProvider`); stale > 75 s = Offline, as `lib/presence.ts`.
+  - "Waiting for a reply" is `awaitingReply` (customer spoke last on an open
+    chat) everywhere on the phone; the API's `waiting` is a per-PERIOD turn
+    count and is labelled "Unanswered in this period".
+  - Approve/Reject follow `Access.approveCampaigns` (the `campaign_approver`
+    grant), not the admin role — same rule as the API.
 - **Endpoint map:** `docs/mobile-api-map.md` reconciles the handoff's proposed
   `/api/v1` routes with what exists. There is no mobile BFF on purpose.
 

@@ -28,18 +28,21 @@ class ServiceQualitySection extends ConsumerWidget {
           KpiGrid([
             Kpi(fmtMinutes(r.medianMinutes), 'Median first response',
                 icon: Icons.timer_outlined),
-            Kpi(r.withinTargetPct == null ? '—' : '${r.withinTargetPct}%',
+            Kpi(r.withinTargetPct == null ? kNoValue : '${r.withinTargetPct}%',
                 'Answered within ${r.targetMinutes} min',
                 icon: Icons.speed),
-            Kpi(fmtInt(r.waiting), 'Customers still waiting',
+            // QA-13: this counts customer turns STARTED in the period that
+            // got no reply — closed chats included — which is not Home's
+            // "waiting right now". Say which one it is.
+            Kpi(fmtInt(r.waiting), 'Unanswered in this period',
                 icon: Icons.hourglass_bottom,
-                hint: r.waiting > 0 ? 'Needs a reply' : null),
+                hint: r.waiting > 0 ? 'Includes closed chats' : null),
             cs.when(
-              data: (c) => Kpi(c.csatPct == null ? '—' : '${c.csatPct}%',
+              data: (c) => Kpi(c.csatPct == null ? kNoValue : '${c.csatPct}%',
                   'CSAT · ${fmtInt(c.rated)} rating${c.rated == 1 ? '' : 's'} (${c.days} d)',
                   icon: Icons.sentiment_satisfied_alt),
               loading: () => const Kpi(null, 'CSAT', icon: Icons.sentiment_satisfied_alt),
-              error: (_, _) => const Kpi('—', 'CSAT unavailable',
+              error: (_, _) => const Kpi(kNoValue, 'CSAT unavailable',
                   icon: Icons.sentiment_satisfied_alt),
             ),
           ]),

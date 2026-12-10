@@ -12,7 +12,7 @@ import '../../ui/widgets.dart';
 import 'plan_screen.dart';
 
 const supportEmail = 'support@converse360.in';
-const appVersion = '1.6.0';
+const appVersion = '1.6.1';
 
 /// Expert support: a ticket filed here lands in the Converse360 support desk
 /// (the admin panel) with its response clock already running. Context sent
@@ -240,7 +240,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
 
   String _due(DateTime? due, DateTime? met) {
     if (met != null) return 'Met ${fmtDate(met)}';
-    if (due == null) return '—';
+    if (due == null) return kNoValue;
     if (due.isBefore(DateTime.now())) return 'Overdue since ${fmtDate(due)}';
     return 'By ${fmtDate(due)}';
   }

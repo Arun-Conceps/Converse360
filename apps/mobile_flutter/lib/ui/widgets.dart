@@ -198,6 +198,20 @@ class CenteredPage extends StatelessWidget {
       );
 }
 
+/// A list's search box.
+///
+/// QA-02: this used to be a default TextField, which Android treats as an
+/// autofill target. The sign-in form saves its credential through
+/// `finishAutofillContext()`, so on a shared phone the autofill service and
+/// the keyboard's learned words offered the PREVIOUS person's email in the
+/// next person's Inbox search. A search box is never a credential field:
+/// autofill is switched off (`autofillHints: null`), as are suggestions and
+/// the keyboard's personalised learning, so nothing typed here is remembered
+/// either.
+///
+/// QA-22: tapping outside releases focus, and screens unfocus before they
+/// push a route, so returning from a chat does not re-focus this field and
+/// pop the keyboard open.
 class SearchField extends StatelessWidget {
   const SearchField(
       {super.key, required this.hint, required this.onChanged});
@@ -208,6 +222,13 @@ class SearchField extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         child: TextField(
           onChanged: onChanged,
+          autofillHints: null,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.search,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           decoration: InputDecoration(
               hintText: hint,
               isDense: true,

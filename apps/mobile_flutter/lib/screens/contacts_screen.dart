@@ -57,7 +57,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => EmptyState('Could not load contacts', hint: '$e'),
             data: (rows) => rows.isEmpty
-                ? const EmptyState('No matches')
+                ? (_q.trim().isEmpty
+                    ? const EmptyState('No contacts yet',
+                        hint: 'People who message you show up here.')
+                    : EmptyState('Nobody matches "${_q.trim()}"',
+                        hint: 'Search by name, phone number or company.'))
                 : ListView.builder(
                     itemCount: rows.length,
                     itemBuilder: (_, i) {
@@ -67,7 +71,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                           .where((s) => s != null && s.isNotEmpty)
                           .join(' · ');
                       return InkWell(
-                        onTap: () => context.push('/contact/${c.id}'),
+                        onTap: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          context.push('/contact/${c.id}');
+                        },
                         child: Container(
                         constraints: const BoxConstraints(minHeight: kHit),
                         padding: const EdgeInsets.all(12),

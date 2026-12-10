@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/theme.dart';
 import '../../state/auth.dart';
 import '../../state/data_c2.dart';
+import '../../state/data_more.dart' show membersProvider;
 import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
@@ -74,8 +75,17 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     final stats = ref.watch(analyticsProvider(span));
     // M03: export only for workspace management.
     final canExport = isAdminRole(ref.watch(authProvider).workspace?.role);
+    // QA-33: /account/members hides emails from non-admins, so a teammate
+    // without a full name came back as "Teammate". The profile lookup
+    // (membersProvider, scoped to this workspace) has the email; prefer a
+    // real name from either.
     final team = ref.watch(teamProvider).value ?? const [];
-    final names = {for (final m in team) m.userId: m.name};
+    final people = ref.watch(membersProvider).value ?? const [];
+    final names = <String, String>{
+      for (final p in people) p.userId: p.displayName,
+      for (final m in team)
+        if (m.name != 'Teammate') m.userId: m.name,
+    };
 
     return Scaffold(
       appBar: AppBar(title: const Text('Analytics'),
@@ -155,7 +165,13 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       ? Text('No conversations in this period.',
                           style: TextStyle(color: C.muted))
                       : Column(children: [
-                          for (final e in s.byChannel.entries)
+                          // Every channel, zero included (QA-33: a channel
+                          // with no chats vanished, which read as "not
+                          // counted" rather than "none").
+                          for (final e in {
+                            for (final k in _channelNames.keys) k: 0,
+                            ...s.byChannel,
+                          }.entries)
                             KeyValueRow(_channelNames[e.key] ?? e.key,
                                 '${(e.value * 100 / channelTotal).round()}%  ·  ${fmtInt(e.value)}'),
                         ]),
