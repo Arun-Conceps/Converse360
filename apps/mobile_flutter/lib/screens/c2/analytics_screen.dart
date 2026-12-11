@@ -22,7 +22,11 @@ const _channelNames = {
 
 /// M03 analytics. Each figure states what it counts; nothing is estimated.
 class AnalyticsScreen extends ConsumerStatefulWidget {
-  const AnalyticsScreen({super.key});
+  const AnalyticsScreen({super.key, this.serviceQuality = false});
+
+  /// QA-34: opened from More → Service quality, the screen carries that
+  /// title and leads with response times and CSAT.
+  final bool serviceQuality;
   @override
   ConsumerState<AnalyticsScreen> createState() => _AnalyticsScreenState();
 }
@@ -90,7 +94,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     };
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Analytics'),
+      appBar: AppBar(
+        title: Text(widget.serviceQuality ? 'Service quality' : 'Analytics'),
         actions: [
           if (canExport && stats.hasValue)
             IconButton(
@@ -137,6 +142,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
             ),
           ]),
           const SizedBox(height: 12),
+          if (widget.serviceQuality) ServiceQualitySection(_range, span.label),
           AsyncSection(
             stats,
             onRetry: () => ref.invalidate(analyticsProvider(span)),
@@ -194,7 +200,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                                     fontWeight: FontWeight.w800, fontSize: 16)),
                           ),
                       ]),
-                ServiceQualitySection(_range, span.label),
+                if (!widget.serviceQuality)
+                  ServiceQualitySection(_range, span.label),
                 const SizedBox(height: 14),
                 const Callout(
                     'Volume figures count conversations started in the selected '

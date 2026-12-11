@@ -37,6 +37,14 @@ const ticketSeverities = <String, String>{
   'critical': 'Critical: we cannot message customers',
 };
 
+/// QA-34: the ticket shows the level alone ("Low"), capitalised like every
+/// other value on the sheet; the raw API value was "low".
+String ticketSeverityLabel(String s) {
+  final full = ticketSeverities[s];
+  if (full != null) return full.split(':').first;
+  return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+}
+
 String ticketStatusLabel(String s) => switch (s) {
       'open' => 'Open',
       'in_progress' => 'In progress',

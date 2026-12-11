@@ -149,7 +149,8 @@ class MoreScreen extends ConsumerWidget {
                       icon: Icons.speed,
                       title: 'Service quality',
                       subtitle: 'Response times and CSAT',
-                      onTap: () => context.push('/analytics'),
+                      // QA-34: opens under the name it was tapped by.
+                      onTap: () => context.push('/analytics?view=quality'),
                     ),
                   _Row(
                     icon: Icons.task_alt,

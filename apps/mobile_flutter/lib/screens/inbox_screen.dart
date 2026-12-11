@@ -143,8 +143,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         toolbarHeight: landscape ? 44 : null,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Inbox'),
+          // QA-02: this line is the WORKSPACE, not the signed-in person.
+          // A workspace created before the onboarding wizard is named after
+          // its owner's email ("admin@gmail.com"), so a bare name here read
+          // as the previous user still being signed in. Say what it is.
           if (auth.workspace != null && !landscape)
-            Text(auth.workspace!.name,
+            Text('Workspace: ${auth.workspace!.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
         ]),

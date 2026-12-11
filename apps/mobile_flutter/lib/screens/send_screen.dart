@@ -10,6 +10,7 @@ import '../core/theme.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
+import '../ui/c2.dart' show Callout;
 import 'c2/campaign_screens.dart' show showCampaignReport;
 
 /// Broadcast reports, the template list, and "New broadcast" (spec 3.5).
@@ -119,14 +120,24 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   /// somebody syncs, so a template Meta had approved still read "Pending"
   /// next to a campaign that used it. Admins sync from Meta here (the API
   /// route is admin-only); everyone else re-reads the stored copy.
+  ///
+  /// QA-31 (reopened in 1.6.1): a failed sync was swallowed, so a status
+  /// that could not be refreshed looked current. When Meta cannot be
+  /// reached (most often: the WhatsApp connection needs reconnecting) the
+  /// list now says its statuses are the last known ones.
+  bool _syncFailed = false;
+
   Future<void> _refreshTemplates() async {
     final role = ref.read(authProvider).workspace?.role;
     if (role == 'owner' || role == 'admin') {
+      var failed = false;
       try {
         await ref.read(apiProvider).request('POST', '/whatsapp/templates/sync');
       } catch (_) {
-        // The stored copy is still worth showing.
+        // The stored copy is still worth showing, but say it may be stale.
+        failed = true;
       }
+      if (mounted) setState(() => _syncFailed = failed);
     }
     ref.invalidate(templatesProvider);
     await ref.read(templatesProvider.future);
@@ -151,10 +162,22 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               onRefresh: _refreshTemplates,
               child: ListView.separated(
                 padding: _listPadding(context),
-                itemCount: list.length,
+                itemCount: list.length + (_syncFailed ? 1 : 0),
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) =>
-                    _TemplateCard(x: list[i], onTap: () => _template(list[i])),
+                itemBuilder: (_, i) {
+                  if (_syncFailed) {
+                    if (i == 0) {
+                      return const Callout(
+                          'Could not refresh statuses from Meta, so these are '
+                          'the last known ones. If this keeps happening, '
+                          'reconnect your WhatsApp number on the web.',
+                          icon: Icons.sync_problem_outlined);
+                    }
+                    i -= 1;
+                  }
+                  return _TemplateCard(
+                      x: list[i], onTap: () => _template(list[i]));
+                },
               ),
             ),
     );

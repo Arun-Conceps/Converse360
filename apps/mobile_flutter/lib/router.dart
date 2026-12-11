@@ -120,7 +120,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Business, campaign and help pages (opened from Home and More).
       GoRoute(path: '/tasks', builder: (_, _) => const TasksScreen()),
       GoRoute(path: '/team', builder: (_, _) => const TeamScreen()),
-      GoRoute(path: '/analytics', builder: (_, _) => const AnalyticsScreen()),
+      GoRoute(
+          path: '/analytics',
+          builder: (_, st) => AnalyticsScreen(
+              serviceQuality: st.uri.queryParameters['view'] == 'quality')),
       GoRoute(path: '/plan', builder: (_, _) => const PlanScreen()),
       GoRoute(path: '/credits', builder: (_, _) => const CreditsScreen()),
       GoRoute(path: '/health', builder: (_, _) => const HealthScreen()),

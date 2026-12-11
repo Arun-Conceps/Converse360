@@ -275,7 +275,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                             StatusChip(t.status),
                             KeyValueRow('Category',
                                 ticketCategories[t.category] ?? t.category),
-                            KeyValueRow('Urgency', t.severity),
+                            KeyValueRow('Urgency', ticketSeverityLabel(t.severity)),
                             KeyValueRow('First response',
                                 _due(t.firstResponseDueAt, t.firstRespondedAt)),
                             KeyValueRow('Resolution',

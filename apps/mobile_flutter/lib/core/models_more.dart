@@ -1,6 +1,8 @@
 // Models for notes, deals, broadcasts, templates, notifications and teammates.
 // Field names match the database (see apps/web/src/types/index.ts).
 
+import 'models.dart' show glyphSafe, glyphSafeOrNull;
+
 DateTime? _d(Object? v) => v is String ? DateTime.tryParse(v) : null;
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 
@@ -112,7 +114,7 @@ class Deal {
     return Deal(
       id: j['id'] as String,
       stageId: j['stage_id'] as String,
-      title: (j['title'] as String?) ?? 'Deal',
+      title: glyphSafe((j['title'] as String?) ?? 'Deal'),
       value: (j['value'] as num?) ?? 0,
       currency: j['currency'] as String?,
       contactId: j['contact_id'] as String?,
@@ -153,7 +155,7 @@ class Broadcast {
 
   factory Broadcast.fromJson(Map<String, dynamic> j) => Broadcast(
         id: j['id'] as String,
-        name: (j['name'] as String?) ?? 'Campaign',
+        name: glyphSafe((j['name'] as String?) ?? 'Campaign'),
         templateName: (j['template_name'] as String?) ?? '',
         status: (j['status'] as String?) ?? 'draft',
         total: _i(j['total_recipients']),
@@ -187,7 +189,7 @@ class Template {
         id: j['id'] as String,
         name: j['name'] as String,
         category: (j['category'] as String?) ?? '',
-        body: (j['body_text'] as String?) ?? '',
+        body: glyphSafe((j['body_text'] as String?) ?? ''),
         status: (j['status'] as String?) ?? 'PENDING',
         rejectionReason: j['rejection_reason'] as String?,
       );
@@ -215,8 +217,8 @@ class AppNotification {
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
         id: j['id'] as String,
         type: (j['type'] as String?) ?? '',
-        title: (j['title'] as String?) ?? '',
-        body: j['body'] as String?,
+        title: glyphSafe((j['title'] as String?) ?? ''),
+        body: glyphSafeOrNull(j['body'] as String?),
         conversationId: j['conversation_id'] as String?,
         createdAt: DateTime.parse(j['created_at'] as String),
         readAt: _d(j['read_at']),

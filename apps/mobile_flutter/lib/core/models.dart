@@ -1,6 +1,20 @@
 // Subset of apps/web/src/types/index.ts the mobile app reads. Field names match
 // the database. Widen when a screen needs more.
 
+/// QA-23: text that came from the database, made safe to draw. Some
+/// Android system fonts (seen on ColorOS) draw the em dash U+2014 and the
+/// horizontal bar U+2015 as a solid black block, so a campaign called
+/// "Festive catalogue — all contacts" rendered with a bar in it. Removing
+/// the dashes from the app's own strings (1.6.1) did not reach text people
+/// typed. Applied when a model is read, display only: nothing here is
+/// written back, and template sends use the template NAME, not its body.
+String glyphSafe(String s) =>
+    s.contains('—') || s.contains('―')
+        ? s.replaceAll(RegExp('[—―]'), '-')
+        : s;
+
+String? glyphSafeOrNull(String? s) => s == null ? null : glyphSafe(s);
+
 enum Channel { whatsapp, instagram, web }
 
 Channel channelFrom(Object? v) => switch (v) {
@@ -47,7 +61,7 @@ class Contact {
         id: j['id'] as String,
         phone: j['phone'] as String?,
         igUsername: j['ig_username'] as String?,
-        name: j['name'] as String?,
+        name: glyphSafeOrNull(j['name'] as String?),
         company: j['company'] as String?,
         email: j['email'] as String?,
         webVisitorId: j['web_visitor_id'] as String?,
@@ -133,7 +147,7 @@ class Message {
         contentType: (j['content_type'] as String?) ?? 'text',
         status: (j['status'] as String?) ?? 'sent',
         createdAt: DateTime.parse(j['created_at'] as String),
-        contentText: j['content_text'] as String?,
+        contentText: glyphSafeOrNull(j['content_text'] as String?),
         templateName: j['template_name'] as String?,
         mediaUrl: j['media_url'] as String?,
       );
