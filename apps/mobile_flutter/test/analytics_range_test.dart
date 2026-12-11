@@ -14,7 +14,8 @@ void main() {
   test('a custom range includes both picked days', () {
     final s = DateSpan.inclusive(DateTime(2026, 11, 1), DateTime(2026, 11, 30));
     expect(s.days, 30);
-    expect(s.label, '1/11 – 30/11');
+    // QA-23: a plain hyphen; the en dash drew as a bar on ColorOS.
+    expect(s.label, '1/11 - 30/11');
     expect(DateSpan.inclusive(DateTime(2026, 11, 5), DateTime(2026, 11, 5)).label,
         '5/11');
   });

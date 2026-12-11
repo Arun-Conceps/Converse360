@@ -220,11 +220,11 @@ class SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(10),
-        // C2-16: a hint is not a name; TalkBack announced "edit box".
-        child: Semantics(
-          label: hint,
-          textField: true,
-          child: TextField(
+        // C2-16: a hint is not a name; TalkBack announced "edit box". A
+        // Semantics wrapper (1.6.2) named a node ABOVE the field, so the
+        // field itself was still an unnamed EditText. The label now IS the
+        // field's name; it never floats, so it looks like the old hint.
+        child: TextField(
           onChanged: onChanged,
           autofillHints: null,
           autocorrect: false,
@@ -234,10 +234,11 @@ class SearchField extends StatelessWidget {
           textInputAction: TextInputAction.search,
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           decoration: InputDecoration(
-              hintText: hint,
+              labelText: hint,
+              floatingLabelBehavior: FloatingLabelBehavior.never,
+              labelStyle: Theme.of(context).inputDecorationTheme.hintStyle,
               isDense: true,
               prefixIcon: const Icon(Icons.search, size: 20)),
-        ),
         ),
       );
 }
@@ -412,4 +413,27 @@ class ResponsiveGrid extends StatelessWidget {
           children: [for (final ch in children) SizedBox(width: w, child: ch)],
         );
       });
+}
+
+/// Family name of the bundled dash glyphs (pubspec, assets/fonts).
+const kDashFont = 'C360 Dashes';
+
+/// `builder:` for Flutter's date pickers (QA-23).
+///
+/// The range picker draws "5 Dec – 11 Dec" with an en dash hard-coded in
+/// Flutter itself, so the text substitution in `glyphSafe` cannot reach it,
+/// and some system fonts (ColorOS) draw that dash as a solid bar. Inside the
+/// dialog only, the bundled dash font goes FIRST: it holds nothing but dash
+/// and minus glyphs, so every other character still falls back to the
+/// phone's own font. Not applied app-wide on purpose: the first family also
+/// decides the height of an empty text field.
+Widget dashSafePicker(BuildContext context, Widget? child) {
+  final t = Theme.of(context);
+  return Theme(
+    data: t.copyWith(
+      textTheme: t.textTheme.apply(fontFamily: kDashFont),
+      primaryTextTheme: t.primaryTextTheme.apply(fontFamily: kDashFont),
+    ),
+    child: child!,
+  );
 }

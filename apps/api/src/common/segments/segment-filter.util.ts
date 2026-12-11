@@ -41,7 +41,17 @@ export async function normaliseSegmentFilter(
     throw new SegmentFilterError('filter.rules must be an array');
   }
 
-  const needsTags = f.rules.some(
+  // `operator` is the natural spelling and SQL reads only `op`, so a rule
+  // written with it was dropped as incomplete and the segment matched
+  // nobody (C2-02, 1.6.2 retest). Rename it rather than refuse it.
+  f.rules = (f.rules as unknown[]).map((raw): unknown => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+    const { operator, ...rule } = raw as Record<string, unknown>;
+    if (operator === undefined) return raw;
+    return rule.op === undefined ? { ...rule, op: operator } : rule;
+  });
+
+  const needsTags = (f.rules as unknown[]).some(
     (r) =>
       r && typeof r === 'object' && (r as { field?: unknown }).field === 'tag',
   );

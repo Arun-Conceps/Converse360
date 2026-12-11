@@ -214,6 +214,11 @@ class TicketScreen extends ConsumerStatefulWidget {
 
 class _TicketScreenState extends ConsumerState<TicketScreen> {
   final _reply = TextEditingController();
+
+  /// QA-24 (1.6.2 retest): the "Type a reply first" toast was not seen —
+  /// the button only moved focus. The reason now sits ON the field, which
+  /// is visible wherever this screen is shown.
+  String? _replyError;
   bool _busy = false;
 
   @override
@@ -225,7 +230,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
   Future<void> _send() async {
     final text = _reply.text.trim();
     if (text.isEmpty) {
-      toast(context, 'Type a reply first'); // QA-24: never a silent no-op
+      setState(() => _replyError = 'Type a reply first.');
       return;
     }
     setState(() => _busy = true);
@@ -319,8 +324,14 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                         controller: _reply,
                         minLines: 2,
                         maxLines: 5,
-                        decoration: const InputDecoration(
-                            labelText: 'Add a reply for support'),
+                        onChanged: (_) {
+                          if (_replyError != null) {
+                            setState(() => _replyError = null);
+                          }
+                        },
+                        decoration: InputDecoration(
+                            labelText: 'Add a reply for support',
+                            errorText: _replyError),
                       ),
                       const SizedBox(height: 8),
                       FilledButton(

@@ -118,6 +118,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       try {
         await markConversationRead(accountId, _id);
         ref.invalidate(conversationsProvider);
+        // N-05: Team's open/resolved counts read the same rows.
+        ref.invalidate(assignmentLoadProvider);
       } finally {
         _marking = false;
       }
@@ -226,6 +228,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await setConversationStatus(accountId, _id, status);
       ref.invalidate(conversationProvider(_id));
       ref.invalidate(conversationsProvider);
+      // N-05: Team's open/resolved counts read the same rows.
+      ref.invalidate(assignmentLoadProvider);
       _toast(status == 'closed' ? 'Marked resolved' : 'Reopened');
     } catch (e) {
       _toast('Could not change the status');
@@ -264,6 +268,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await setConversationPriority(accountId, _id, chosen);
       ref.invalidate(conversationProvider(_id));
       ref.invalidate(conversationsProvider);
+      // N-05: Team's open/resolved counts read the same rows.
+      ref.invalidate(assignmentLoadProvider);
       _toast('Priority: ${priorityLabel(chosen)}');
     } catch (e) {
       _toast('Could not change the priority');
@@ -325,6 +331,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     try {
       await setConversationDepartment(accountId, _id, target);
       ref.invalidate(conversationsProvider);
+      // N-05: Team's open/resolved counts read the same rows.
+      ref.invalidate(assignmentLoadProvider);
       ref.invalidate(departmentsProvider);
       final name = target == null
           ? 'the shared queue'
@@ -349,6 +357,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await assignConversation(accountId, _id, userId);
       ref.invalidate(conversationProvider(_id));
       ref.invalidate(conversationsProvider);
+      // N-05: Team's open/resolved counts read the same rows.
+      ref.invalidate(assignmentLoadProvider);
       _toast(userId == null ? 'Unassigned' : 'Assigned');
     } catch (e) {
       _toast('Could not assign');
@@ -452,7 +462,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     // Viewers read; agents and above write (same line the composer draws on web).
     final canWrite = auth.workspace?.role != 'viewer';
-    final name = contactName(c?.contact);
+    // N-08: until this chat's own row loads, name it from the Inbox row the
+    // person just tapped, so the header does not flash "Unknown". Read, not
+    // watched: it is a seed for one frame, not a second subscription.
+    final shown = c ??
+        ref
+            .read(conversationsProvider)
+            .value
+            ?.where((x) => x.id == _id)
+            .firstOrNull;
+    final name = shown == null ? '' : contactName(shown.contact);
+    // N-07: the department the chat is routed to, as on its Inbox row (C2-11).
+    final deptName = c?.departmentId == null
+        ? null
+        : (ref.watch(departmentsProvider).value ?? const <Department>[])
+            .where((d) => d.id == c!.departmentId)
+            .firstOrNull
+            ?.name;
     final windowOpen = c != null && isReplyWindowOpen(c);
     // A note sends nothing, so the 24-hour window does not gate it.
     final inputEnabled = canWrite && (_mode == _Mode.note || windowOpen);
@@ -494,7 +520,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               Text(
                   c == null
                       ? ''
-                      : '${channelName(c.channel)} · ${c.assignedAgentId == null ? 'Unassigned' : c.assignedAgentId == auth.userId ? 'Assigned to you' : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'}',
+                      : '${channelName(c.channel)}${deptName == null ? '' : ' · $deptName'} · ${c.assignedAgentId == null ? 'Unassigned' : c.assignedAgentId == auth.userId ? 'Assigned to you' : 'Assigned: ${nameOf[c.assignedAgentId] ?? 'teammate'}'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
             ]),

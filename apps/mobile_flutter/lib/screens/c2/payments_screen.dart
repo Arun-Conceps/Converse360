@@ -180,7 +180,7 @@ class PaymentsScreen extends ConsumerWidget {
             KeyValueRow('Paid on', fmtDate(p.paidAt)),
             if (p.periodStart != null && p.periodEnd != null)
               KeyValueRow('Period',
-                  '${fmtDate(p.periodStart)} – ${fmtDate(p.periodEnd)}'),
+                  '${fmtDate(p.periodStart)} - ${fmtDate(p.periodEnd)}'),
             KeyValueRow('Paid via', gatewayLabel(p.gateway)),
             if (p.gatewayPaymentId != null)
               KeyValueRow('Payment ID', p.gatewayPaymentId),

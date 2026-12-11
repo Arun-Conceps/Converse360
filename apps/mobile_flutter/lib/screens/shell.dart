@@ -53,6 +53,38 @@ List<int> tabsFor(RoleView v) => switch (v) {
   ],
 };
 
+/// The branches visited, oldest first, each once (QA-28). Back steps to the
+/// PREVIOUS branch, the way Android bottom navigation is expected to work:
+/// More -> Contacts -> Back returns to More, not to Home. Pure, so it is
+/// unit-tested; [AppShell] holds one per signed-in shell.
+class BranchHistory {
+  final _visits = <int>[];
+
+  List<int> get visits => List.unmodifiable(_visits);
+
+  /// Record [branch] as current. Revisiting moves it to the end rather than
+  /// growing the list, so Back never loops between two tabs.
+  void visit(int branch) {
+    if (_visits.isNotEmpty && _visits.last == branch) return;
+    _visits
+      ..remove(branch)
+      ..add(branch);
+    if (_visits.length > 10) _visits.removeAt(0);
+  }
+
+  /// Where Back from [current] goes: the branch before it, else Home, else
+  /// null (already on Home with nothing behind: ask before leaving).
+  int? back(int current) {
+    _visits.remove(current);
+    if (_visits.isNotEmpty) return _visits.last;
+    return current == Branch.home ? null : Branch.home;
+  }
+}
+
+/// One history per shell; a workspace switch reloads the app (CLAUDE.md), so
+/// it never carries a previous workspace's tabs.
+final branchHistoryProvider = Provider<BranchHistory>((_) => BranchHistory());
+
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
@@ -67,6 +99,7 @@ class AppShell extends ConsumerWidget {
         0;
     final view = ref.watch(roleViewProvider);
     final tabs = tabsFor(view);
+    final history = ref.read(branchHistoryProvider)..visit(shell.currentIndex);
     // Present to the team while the app is open (QA-15).
     ref.watch(presenceHeartbeatProvider);
     // Lists and counters catch up after the phone was asleep (QA-25).
@@ -146,18 +179,20 @@ class AppShell extends ConsumerWidget {
         items: [for (final b in tabs) item(b)],
       ),
     );
-    // Android back at the top of a tab: other tabs step back to Home first;
-    // on Home it asks before leaving, so one stray swipe does not close the
-    // app. Screens pushed above the shell (a chat, a contact) still pop
-    // normally — this only runs when there is nothing left to pop.
+    // Android back at the top of a tab steps back to the previous tab
+    // (QA-28), then Home; on Home it asks before leaving, so one stray swipe
+    // does not close the app. Screens pushed above the shell (a chat, a
+    // contact) still pop normally: this only runs when nothing is left to pop.
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (shell.currentIndex != Branch.home) {
-          shell.goBranch(Branch.home);
+        final to = history.back(shell.currentIndex);
+        if (to != null) {
+          shell.goBranch(to);
           return;
         }
+        history.visit(Branch.home);
         if (await confirmExit(context)) SystemNavigator.pop();
       },
       child: scaffold,

@@ -161,6 +161,9 @@ class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
           KeyValueRow('Read', share(b.read)),
           KeyValueRow('Replied', share(b.replied)),
           KeyValueRow('Failed', share(b.failed)),
+          // QA-08: whatever is left, so the rows add up to Recipients.
+          if (notSentOf(b) > 0)
+            KeyValueRow('Not sent (skipped)', share(notSentOf(b))),
           Text('Percentages are of the ${fmtInt(b.total)} recipients.',
               style: TextStyle(color: C.muted, fontSize: 12)),
           const Callout(
@@ -180,7 +183,8 @@ class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
         ],
         if (b.status == 'rejected') _RejectionReason(b.id),
         if (b.failed > 0)
-          Callout('${fmtInt(b.failed)} messages could not be sent.',
+          Callout(
+              '${b.failed == 1 ? '1 message' : '${fmtInt(b.failed)} messages'} could not be sent.',
               icon: Icons.error_outline),
         const SizedBox(height: 6),
         // Migration 115: a running campaign can be paused and resumed; a

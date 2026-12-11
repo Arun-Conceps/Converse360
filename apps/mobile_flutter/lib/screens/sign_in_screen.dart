@@ -59,6 +59,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
     final noEmail = _email.text.trim().isEmpty, noPassword = _password.text.isEmpty;
     if (noEmail && noPassword) return 'Enter your email and password.';
     if (noEmail) return 'Enter your email address.';
+    // QA-05 (1.6.2 retest): a malformed email with an empty password only
+    // said "Enter your password", so the typo surfaced one attempt later.
+    // Report every problem at once.
+    final badEmail = !isValidEmail(_email.text);
+    if (badEmail && noPassword) {
+      return 'Enter a valid email address, like name@company.com, and your password.';
+    }
     if (noPassword) return 'Enter your password.';
     return null;
   }

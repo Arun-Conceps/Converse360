@@ -20,6 +20,7 @@ final resumeRefreshProvider = Provider<void>((ref) {
     ref.invalidate(pendingApprovalsProvider);
     ref.invalidate(notificationsProvider);
     ref.invalidate(teamProvider);
+    ref.invalidate(assignmentLoadProvider);
     ref.invalidate(ticketsProvider);
   });
   ref.onDispose(life.dispose);

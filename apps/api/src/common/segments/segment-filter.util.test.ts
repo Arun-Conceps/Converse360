@@ -63,6 +63,29 @@ describe('normaliseSegmentFilter (C2-02)', () => {
     expect(out.rules).toEqual(rules);
   });
 
+  it('reads `operator` as `op`, so the seeded shape matches (1.6.2 retest)', async () => {
+    const out = await normaliseSegmentFilter(
+      {
+        match: 'all',
+        rules: [{ field: 'tag', operator: 'has', value: 'Hot lead' }],
+      },
+      tags,
+    );
+    expect(out.rules).toEqual([{ field: 'tag', op: 'has', value: HOT }]);
+  });
+
+  it('keeps an explicit `op` over a stray `operator`', async () => {
+    const out = await normaliseSegmentFilter(
+      {
+        rules: [
+          { field: 'source', op: 'is', operator: 'is_not', value: 'web' },
+        ],
+      },
+      tags,
+    );
+    expect(out.rules).toEqual([{ field: 'source', op: 'is', value: 'web' }]);
+  });
+
   it('rejects a malformed filter', async () => {
     await expect(normaliseSegmentFilter([], tags)).rejects.toThrow();
     await expect(

@@ -546,7 +546,7 @@ class DateSpan {
         .add(const Duration(days: 1));
     String f(DateTime d) => '${d.day}/${d.month}';
     final l = DateTime(last.year, last.month, last.day);
-    return DateSpan(s, e, s == l ? f(s) : '${f(s)} – ${f(l)}');
+    return DateSpan(s, e, s == l ? f(s) : '${f(s)} - ${f(l)}');
   }
 
   final DateTime start, end;

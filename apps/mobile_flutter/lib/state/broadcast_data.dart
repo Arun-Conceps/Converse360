@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/broadcast_compose.dart';
+import '../core/models.dart' show glyphSafe;
 import 'auth.dart';
 import 'data.dart';
 
@@ -27,10 +28,17 @@ final composeTemplatesProvider =
     });
 
 class AudienceOption {
-  const AudienceOption(this.id, this.name, {this.note});
+  /// [name] is a tag or segment name somebody typed, so it is made safe to
+  /// draw here (QA-23: "Hot leads — all channels" showed a bar).
+  AudienceOption(this.id, String name, {this.note, this.warning})
+    : name = glyphSafe(name);
   final String id;
   final String name;
   final String? note;
+
+  /// Set when the option cannot match anybody as stored, in words the
+  /// picker shows under it (C2-02).
+  final String? warning;
 }
 
 final audienceTagsProvider = FutureProvider.autoDispose<List<AudienceOption>>((
@@ -55,7 +63,7 @@ final audienceSegmentsProvider =
       if (accountId == null) return const [];
       final rows = await sb
           .from('contact_segments')
-          .select('id, name, kind')
+          .select('id, name, kind, filter')
           .eq('account_id', accountId)
           .order('name');
       return [
@@ -64,6 +72,9 @@ final audienceSegmentsProvider =
             r['id'] as String,
             r['name'] as String,
             note: r['kind'] == 'dynamic' ? 'Live filter' : 'Fixed list',
+            warning: r['kind'] == 'dynamic'
+                ? segmentFilterProblem(r['filter'])
+                : null,
           ),
       ];
     });

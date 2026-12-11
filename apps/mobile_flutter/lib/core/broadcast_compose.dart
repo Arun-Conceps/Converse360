@@ -2,6 +2,8 @@
 /// so they can be unit-tested.
 library;
 
+import 'models.dart' show glyphSafe;
+
 /// A template the phone is allowed to send.
 ///
 /// The phone covers the common case: body text with `{{1}}`-style variables.
@@ -27,7 +29,8 @@ class ComposeTemplate {
   factory ComposeTemplate.fromJson(Map<String, dynamic> j) => ComposeTemplate(
     name: j['name'] as String,
     language: (j['language'] as String?) ?? 'en_US',
-    body: (j['body_text'] as String?) ?? '',
+    // Display only: sends use the template NAME (QA-23).
+    body: glyphSafe((j['body_text'] as String?) ?? ''),
     headerType: j['header_type'] as String?,
     headerContent: j['header_content'] as String?,
     buttons: j['buttons'],
@@ -308,3 +311,50 @@ String previewBody(String body, Map<String, VarFill> fills) {
     };
   });
 }
+
+/// Why a live-filter segment cannot match anybody as it is stored, or null
+/// when its rules are usable (C2-02).
+///
+/// A MIRROR of migration 076: `segment_complete_rules()` drops a rule with
+/// no field, no `op` or no value, and `contact_matches_segment_rule()`
+/// answers FALSE for a tag rule whose value is not a tag id. Both are
+/// deliberate (an unreadable rule must never mean "everyone"), and both are
+/// silent: the picker showed "Matched contacts 0" with nothing saying why.
+/// Seen on two segments saved with `operator` instead of `op` and a tag
+/// NAME instead of its id. Change this only together with the SQL.
+String? segmentFilterProblem(Object? filter) {
+  const fix = 'Edit its rules on the web (Contacts > Segments).';
+  final rules = filter is Map ? filter['rules'] : null;
+  if (rules is! List || rules.isEmpty) {
+    return 'This live filter has no rules, so it matches nobody. $fix';
+  }
+  final all = !(filter is Map && filter['match'] == 'any');
+  var usable = 0;
+  var tagByName = false;
+  for (final r in rules) {
+    if (r is! Map) continue;
+    final field = '${r['field'] ?? ''}';
+    final op = '${r['op'] ?? ''}';
+    final value = '${r['value'] ?? ''}';
+    final complete = field.isNotEmpty &&
+        op.isNotEmpty &&
+        (op == 'is_set' || op == 'is_not_set' || value.isNotEmpty);
+    if (!complete) continue;
+    if (field == 'tag' && !_uuid.hasMatch(value)) {
+      tagByName = true;
+      continue;
+    }
+    usable++;
+  }
+  if (usable == 0 && !tagByName) {
+    return "This live filter's rules can't be read, so it matches nobody. $fix";
+  }
+  if (tagByName && (all || usable == 0)) {
+    return 'This live filter names a tag the filter cannot read, so it matches nobody. $fix';
+  }
+  return null;
+}
+
+final _uuid = RegExp(
+  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+);

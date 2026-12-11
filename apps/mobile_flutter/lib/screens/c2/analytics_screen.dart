@@ -50,6 +50,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
         end: span.end.subtract(const Duration(days: 1)),
       ),
       helpText: 'Choose a date range',
+      builder: dashSafePicker,
     );
     if (picked == null || !mounted) return;
     setState(() {

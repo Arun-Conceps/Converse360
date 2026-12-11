@@ -141,19 +141,34 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: landscape ? 44 : null,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Inbox'),
-          // QA-02: this line is the WORKSPACE, not the signed-in person.
-          // A workspace created before the onboarding wizard is named after
-          // its owner's email ("admin@gmail.com"), so a bare name here read
-          // as the previous user still being signed in. Say what it is.
-          if (auth.workspace != null && !landscape)
-            Text('Workspace: ${auth.workspace!.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 12, color: C.muted, fontWeight: FontWeight.w400)),
-        ]),
+        // QA-02: the second line is the WORKSPACE, not the signed-in person.
+        // A workspace created before the onboarding wizard is named after
+        // its owner's email ("admin@gmail.com"), so a bare name here read
+        // as the previous user still being signed in. Say what it is.
+        // N-06: in landscape (44 px bar, C2-05) it sits beside the title
+        // rather than disappearing.
+        title: Flex(
+          direction: landscape ? Axis.horizontal : Axis.vertical,
+          crossAxisAlignment: landscape
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Inbox'),
+            if (auth.workspace != null) ...[
+              if (landscape) const SizedBox(width: 12),
+              Flexible(
+                child: Text('Workspace: ${auth.workspace!.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: C.muted,
+                        fontWeight: FontWeight.w400)),
+              ),
+            ],
+          ],
+        ),
         actions: bellActions,
       ),
       body: landscape

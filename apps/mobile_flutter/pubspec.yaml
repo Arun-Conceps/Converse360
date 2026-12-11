@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.6.2+9
+version: 1.6.3+10
 
 environment:
   sdk: ^3.13.5
@@ -80,6 +80,16 @@ flutter:
   assets:
     - assets/brand/
     - assets/channels/
+
+  # QA-23: dash and minus glyphs only (1.6 KB, a renamed subset of Geist,
+  # SIL OFL - see assets/fonts/C360Dashes-OFL.txt). Used as the FIRST
+  # family inside Flutter's date-range picker, which hard-codes an en dash
+  # that some system fonts draw as a solid bar; every other character falls
+  # back to the phone's own font. See dashSafePicker in lib/ui/widgets.dart.
+  fonts:
+    - family: C360 Dashes
+      fonts:
+        - asset: assets/fonts/C360Dashes-Regular.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

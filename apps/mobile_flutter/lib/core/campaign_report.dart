@@ -81,3 +81,17 @@ String _dayTime(DateTime t) {
   final m = l.minute.toString().padLeft(2, '0');
   return '${shortDay(l)}, $h:$m ${l.hour < 12 ? 'AM' : 'PM'}';
 }
+
+/// Recipients of a FINISHED campaign that were neither accepted by WhatsApp
+/// nor counted as failed (QA-08, 1.6.2 retest: "9 recipients, 8 sent, 0
+/// failed" left one unaccounted for). Skipped recipients land here, and so
+/// does any drift between the counters and the recipient rows. Shown as its
+/// own row so the funnel always adds up. 0 while a campaign is still going
+/// out, when the gap is simply "not yet".
+int notSentOf(Broadcast b) {
+  if (b.status != 'sent' && b.status != 'failed' && b.status != 'cancelled') {
+    return 0;
+  }
+  final gap = b.total - b.sent - b.failed;
+  return gap > 0 ? gap : 0;
+}

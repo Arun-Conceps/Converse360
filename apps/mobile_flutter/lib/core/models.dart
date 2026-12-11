@@ -8,10 +8,15 @@
 /// the dashes from the app's own strings (1.6.1) did not reach text people
 /// typed. Applied when a model is read, display only: nothing here is
 /// written back, and template sends use the template NAME, not its body.
+///
+/// 1.6.2 retest: the same fonts draw the en dash U+2013, the figure dash
+/// U+2012 and the minus sign U+2212 as the same bar, so all five are
+/// replaced. Flutter's own date-range picker hard-codes an en dash; that
+/// one is handled with a bundled glyph font instead (`dashSafePicker`).
+final _dashes = RegExp('[‒–—―−]');
+
 String glyphSafe(String s) =>
-    s.contains('—') || s.contains('―')
-        ? s.replaceAll(RegExp('[—―]'), '-')
-        : s;
+    _dashes.hasMatch(s) ? s.replaceAll(_dashes, '-') : s;
 
 String? glyphSafeOrNull(String? s) => s == null ? null : glyphSafe(s);
 
@@ -62,7 +67,7 @@ class Contact {
         phone: j['phone'] as String?,
         igUsername: j['ig_username'] as String?,
         name: glyphSafeOrNull(j['name'] as String?),
-        company: j['company'] as String?,
+        company: glyphSafeOrNull(j['company'] as String?),
         email: j['email'] as String?,
         webVisitorId: j['web_visitor_id'] as String?,
         source: j['source'] as String?,
@@ -106,7 +111,7 @@ class Conversation {
         channel: channelFrom(j['channel']),
         unreadCount: (j['unread_count'] as num?)?.toInt() ?? 0,
         assignedAgentId: j['assigned_agent_id'] as String?,
-        lastMessageText: j['last_message_text'] as String?,
+        lastMessageText: glyphSafeOrNull(j['last_message_text'] as String?),
         lastMessageAt: _date(j['last_message_at']),
         lastInboundAt: _date(j['last_inbound_at']),
         priority: (j['priority'] as String?) ?? 'normal',

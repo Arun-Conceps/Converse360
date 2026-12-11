@@ -762,7 +762,6 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
                   suspended: m.suspended)] ??
               m.availability),
       KeyValueRow('Open conversations', '${load?.open ?? 0}'),
-      KeyValueRow('Open conversations', '${load?.open ?? 0}'),
       KeyValueRow('Resolved conversations',
           '${(load?.total ?? 0) - (load?.open ?? 0)}'),
       KeyValueRow('Joined', fmtDate(m.joinedAt)),

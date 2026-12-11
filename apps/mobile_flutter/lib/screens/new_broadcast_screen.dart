@@ -579,12 +579,12 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
           child: Column(
             children: [
               KeyValueRow('Matched contacts', '${p.matched}'),
-              KeyValueRow('No phone number', '− ${p.excludedNoPhone}'),
+              KeyValueRow('No phone number', '- ${p.excludedNoPhone}'),
               KeyValueRow(
                 'Opted out (replied STOP)',
-                '− ${p.excludedOptedOut}',
+                '- ${p.excludedOptedOut}',
               ),
-              KeyValueRow('Duplicate numbers', '− ${p.duplicatesRemoved}'),
+              KeyValueRow('Duplicate numbers', '- ${p.duplicatesRemoved}'),
               const Divider(),
               KeyValueRow(
                 'Eligible recipients',
@@ -624,21 +624,42 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
               'None yet. Create ${_kind == AudienceKind.tags ? 'tags' : 'segments'} on the web or from a contact.',
               style: TextStyle(color: C.muted),
             )
-          : Wrap(
-              spacing: 8,
-              runSpacing: 8,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final o in list)
+                      FilterChip(
+                        label: Text(
+                          o.note == null ? o.name : '${o.name} · ${o.note}',
+                        ),
+                        avatar: o.warning == null
+                            ? null
+                            : Icon(Icons.error_outline, size: 18, color: C.bad),
+                        selected: _ids.contains(o.id),
+                        onSelected: (v) {
+                          setState(
+                            () => v ? _ids.add(o.id) : _ids.remove(o.id),
+                          );
+                          _runPreflight();
+                        },
+                      ),
+                  ],
+                ),
+                // C2-02: say WHY a live filter matches nobody, instead of
+                // leaving "Matched contacts 0" to look like an empty audience.
                 for (final o in list)
-                  FilterChip(
-                    label: Text(
-                      o.note == null ? o.name : '${o.name} · ${o.note}',
+                  if (o.warning != null && _ids.contains(o.id))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Callout(
+                        '${o.name}: ${o.warning}',
+                        icon: Icons.error_outline,
+                      ),
                     ),
-                    selected: _ids.contains(o.id),
-                    onSelected: (v) {
-                      setState(() => v ? _ids.add(o.id) : _ids.remove(o.id));
-                      _runPreflight();
-                    },
-                  ),
               ],
             ),
     );
@@ -765,7 +786,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
     final p = _pre;
     final now = DateTime.now();
     final offset = now.timeZoneOffset;
-    final sign = offset.isNegative ? '−' : '+';
+    final sign = offset.isNegative ? '-' : '+';
     final hh = offset.inHours.abs().toString().padLeft(2, '0');
     final mm = (offset.inMinutes.abs() % 60).toString().padLeft(2, '0');
     final currency = p?.currency ?? 'INR';

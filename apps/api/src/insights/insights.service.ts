@@ -240,7 +240,9 @@ export class InsightsService {
       by_agent: [...perAgent.entries()]
         .map(([userId, xs]) => ({
           user_id: userId,
-          name: nameOf.get(userId) ?? 'Teammate',
+          // QA-33: no profile at all means the account is gone (or never
+          // existed): say so, as the app's own lists do.
+          name: nameOf.get(userId) ?? 'Former teammate',
           replies: xs.length,
           median_minutes: median(xs),
         }))
@@ -279,7 +281,7 @@ export class InsightsService {
       ...summariseCsat(scored.map((r) => r.score!)),
       by_agent: [...perAgent.entries()].map(([userId, xs]) => ({
         user_id: userId,
-        name: nameOf.get(userId) ?? 'Teammate',
+        name: nameOf.get(userId) ?? 'Former teammate',
         ...summariseCsat(xs),
       })),
       definition:

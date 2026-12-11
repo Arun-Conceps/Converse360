@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/inbox_logic.dart' show awaitingReply;
 import '../../core/theme.dart';
+import '../../state/data.dart' show conversationsProvider;
 import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
@@ -21,6 +23,14 @@ class ServiceQualitySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rt = ref.watch(responseTimesForRangeProvider(range));
     final cs = ref.watch(csatForRangeProvider(range));
+    // QA-13: Home's "waiting" figure, by Home's own rule and from the same
+    // list, so the two numbers can be told apart on this screen instead of
+    // reading as a contradiction.
+    final waitingNow = ref
+        .watch(conversationsProvider)
+        .value
+        ?.where(awaitingReply)
+        .length;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionLabel('Service quality',
           trailing: Text(rangeLabel,
@@ -40,7 +50,11 @@ class ServiceQualitySection extends ConsumerWidget {
             // "waiting right now". Say which one it is.
             Kpi(fmtInt(r.waiting), 'Unanswered in this period',
                 icon: Icons.hourglass_bottom,
-                hint: r.waiting > 0 ? 'Includes closed chats' : null),
+                hint: _joinHints([
+                  if (r.waiting > 0) 'Includes closed chats',
+                  if (waitingNow != null)
+                    'Waiting right now: ${fmtInt(waitingNow)} (as on Home)',
+                ])),
             cs.when(
               data: (c) => Kpi(c.csatPct == null ? kNoValue : '${c.csatPct}%',
                   'CSAT · ${fmtInt(c.rated)} rating${c.rated == 1 ? '' : 's'}',
@@ -99,3 +113,6 @@ int periodDays(String label) => switch (label) {
       '30 days' => 30,
       _ => 7,
     };
+
+String? _joinHints(List<String> parts) =>
+    parts.isEmpty ? null : parts.join('. ');
