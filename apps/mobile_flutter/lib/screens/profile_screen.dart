@@ -13,6 +13,7 @@ import '../state/profile.dart';
 import '../ui/c2.dart' show toast, roleLabel;
 import '../ui/widgets.dart';
 import 'profile_sheet.dart';
+import '../core/errors.dart';
 
 /// My profile: photo, name, sign-in email and role, then this phone's
 /// fingerprint lock and a password change. The person, not the workspace:
@@ -122,7 +123,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await saveMyProfile(ref, name: _name.text);
       if (mounted) toast(context, 'Profile saved');
     } catch (e) {
-      if (mounted) toast(context, 'Could not save: $e');
+      if (mounted) toast(context, 'Could not save. ${friendlyError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

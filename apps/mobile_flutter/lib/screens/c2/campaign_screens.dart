@@ -17,6 +17,7 @@ import '../../state/data_tools.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
 import '../../ui/notification_bell.dart';
+import '../../core/errors.dart';
 
 // Campaign Manager workspace (handoff section 6). A campaign here IS a
 // broadcast: the same rows, the same send pipeline as the web dashboard.
@@ -682,7 +683,7 @@ class ApprovalsScreen extends ConsumerWidget {
               ),
             ]),
             loading: () => const SizedBox(height: 8),
-            error: (e, _) => Callout('Approval settings unavailable: $e'),
+            error: (e, _) => Callout('Approval settings unavailable. ${friendlyError(e)}'),
           ),
           AsyncSection(
             pending,

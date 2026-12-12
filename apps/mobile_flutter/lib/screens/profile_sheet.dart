@@ -9,6 +9,7 @@ import '../core/theme.dart';
 import '../state/profile.dart';
 import '../ui/c2.dart' show toast;
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 /// The person's photo, or their initials on a soft tint.
 class ProfileAvatar extends ConsumerWidget {
@@ -112,7 +113,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
         toast(context, 'Profile updated');
       }
     } catch (e) {
-      if (mounted) toast(context, 'Could not save: $e');
+      if (mounted) toast(context, 'Could not save. ${friendlyError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

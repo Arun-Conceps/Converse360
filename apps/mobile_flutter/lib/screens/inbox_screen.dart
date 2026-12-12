@@ -11,6 +11,7 @@ import '../state/data_c2.dart';
 import '../state/drafts.dart';
 import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
+import '../core/errors.dart';
 
 const _channelLabel = {
   Channel.whatsapp: 'WhatsApp',
@@ -91,7 +92,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ]),
           error: (e, _) => ListView(children: [
             ...lead,
-            EmptyState('Could not load chats', hint: '$e'),
+            EmptyState('Could not load chats', hint: friendlyError(e)),
           ]),
           data: (_) => body(),
         );

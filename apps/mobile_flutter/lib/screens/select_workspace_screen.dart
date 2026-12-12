@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../state/auth.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 /// Standing is colour AND text (spec section 4). `grace` is dunning and still
 /// entitled, so it is never painted like `lapsed`.
@@ -35,7 +36,7 @@ class _State extends ConsumerState<SelectWorkspaceScreen> {
       await ref.read(authProvider.notifier).selectWorkspace(id);
       if (mounted) context.go('/inbox');
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = null);
     }

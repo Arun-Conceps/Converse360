@@ -9,6 +9,7 @@ import '../core/theme.dart';
 import '../state/data.dart';
 import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
+import '../core/errors.dart';
 
 class ContactsScreen extends ConsumerStatefulWidget {
   const ContactsScreen({super.key});
@@ -55,7 +56,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         Expanded(
           child: contacts.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => EmptyState('Could not load contacts', hint: '$e'),
+            error: (e, _) => EmptyState('Could not load contacts', hint: friendlyError(e)),
             data: (rows) => rows.isEmpty
                 ? (_q.trim().isEmpty
                     ? const EmptyState('No contacts yet',

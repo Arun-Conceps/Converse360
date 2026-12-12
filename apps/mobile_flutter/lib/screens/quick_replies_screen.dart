@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 class QuickRepliesScreen extends ConsumerWidget {
   const QuickRepliesScreen({super.key});
@@ -83,7 +84,7 @@ class QuickRepliesScreen extends ConsumerWidget {
       ),
       body: list.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptyState('Could not load quick replies', hint: '$e'),
+        error: (e, _) => EmptyState('Could not load quick replies', hint: friendlyError(e)),
         data: (rows) => rows.isEmpty
             ? const EmptyState('No quick replies',
                 hint: 'Type / in a chat to use them once you add some.')

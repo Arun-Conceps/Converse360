@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme.dart';
 import '../state/app_lock.dart';
+import '../state/auth.dart';
 import '../ui/brand.dart';
 import '../ui/widgets.dart';
 
@@ -17,6 +18,8 @@ class LockGate extends ConsumerStatefulWidget {
 
 class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver {
   bool _prompting = false;
+  String? _message;
+  bool _autoPrompted = false;
 
   @override
   void initState() {
@@ -43,16 +46,33 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
   Future<void> _unlock() async {
     if (_prompting) return;
     _prompting = true;
-    await ref.read(appLockProvider.notifier).unlock();
+    final r = await ref.read(appLockProvider.notifier).unlock();
     _prompting = false;
+    // QA-07: say why it is still locked, instead of an Unlock button that
+    // silently does nothing after a lockout.
+    if (mounted) setState(() => _message = unlockResultMessage(r));
+  }
+
+  Future<void> _signOut() async {
+    setState(() => _message = null);
+    await ref.read(authProvider.notifier).signOut();
   }
 
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appLockProvider);
     if (!s.loaded) return ColoredBox(color: C.bg);
-    if (!s.locked) return widget.child;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    if (!s.locked) {
+      _message = null;
+      _autoPrompted = false;
+      return widget.child;
+    }
+    // Prompt once on its own; after that the person taps Unlock. Re-prompting
+    // on every rebuild would fight a lockout message for the screen.
+    if (!_autoPrompted) {
+      _autoPrompted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    }
     return Scaffold(
       backgroundColor: C.bg,
       body: SafeArea(
@@ -62,10 +82,18 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
             Icon(Icons.lock_outline, size: 34, color: C.muted),
             const Text('Converse360 is locked',
                 style: TextStyle(fontWeight: FontWeight.w600)),
+            if (_message != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(_message!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: C.bad, fontSize: 13.5)),
+              ),
             SizedBox(
               width: 220,
               child: AppButton('Unlock', primary: true, onPressed: _unlock),
             ),
+            TextButton(onPressed: _signOut, child: const Text('Sign out')),
           ]),
         ),
       ),

@@ -13,6 +13,7 @@ import '../state/data_more.dart';
 import '../state/data_ops.dart' show pendingApprovalsProvider;
 import '../ui/c2.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 /// The five-step campaign wizard (C2.0 handoff C02):
 ///
@@ -618,7 +619,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
         padding: EdgeInsets.all(12),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (e, _) => Text('Could not load: $e'),
+      error: (e, _) => Text('Could not load. ${friendlyError(e)}'),
       data: (list) => list.isEmpty
           ? Text(
               'None yet. Create ${_kind == AudienceKind.tags ? 'tags' : 'segments'} on the web or from a contact.',
@@ -702,7 +703,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
         padding: EdgeInsets.all(16),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (e, _) => Text('Could not load templates: $e'),
+      error: (e, _) => Text('Could not load templates. ${friendlyError(e)}'),
       data: (list) {
         if (list.isEmpty) {
           return Text(

@@ -75,9 +75,10 @@ class Member {
   factory Member.fromJson(Map<String, dynamic> j) {
     final name = (j['full_name'] as String?)?.trim() ?? '';
     final email = j['email'] as String?;
+    final mail = email?.trim() ?? '';
     return Member(
       userId: j['user_id'] as String,
-      name: name.isNotEmpty ? name : (email ?? 'Teammate'),
+      name: name.isNotEmpty ? name : (mail.isNotEmpty ? mail : 'Teammate'),
       role: (j['role'] as String?) ?? 'agent',
       email: email,
       joinedAt: DateTime.tryParse('${j['joined_at']}'),

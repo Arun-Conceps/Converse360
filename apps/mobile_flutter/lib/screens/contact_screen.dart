@@ -11,6 +11,7 @@ import '../state/auth.dart';
 import '../state/contact_detail.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 const _noteBg = Color(0xFFFBEFC9);
 const _noteFg = Color(0xFF6B4A00);
@@ -58,6 +59,7 @@ class ContactScreen extends ConsumerWidget {
     final d = ref.watch(contactDetailProvider(contactId));
     final notes = ref.watch(contactNotesProvider(contactId)).value ?? const [];
     final members = ref.watch(membersProvider).value ?? const [];
+    final membersLoaded = ref.watch(membersProvider).hasValue;
     final nameOf = {
       for (final m in members) m.userId: m.displayName
     };
@@ -65,7 +67,7 @@ class ContactScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Contact')),
       body: d.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptyState('Could not load contact', hint: '$e'),
+        error: (e, _) => EmptyState('Could not load contact', hint: friendlyError(e)),
         data: (x) {
           final c = x.contact;
           final name = contactName(c);
@@ -178,7 +180,7 @@ class ContactScreen extends ConsumerWidget {
                           children: [
                             Text(n.text, style: const TextStyle(color: _noteFg)),
                             Text(
-                                '${nameOf[n.userId] ?? 'Teammate'} · ${dateTime.format(n.createdAt.toLocal())}',
+                                '${nameOf[n.userId] ?? (membersLoaded ? 'Former teammate' : 'Teammate')} · ${dateTime.format(n.createdAt.toLocal())}',
                                 style: const TextStyle(
                                     fontSize: 10.5, color: _noteFg)),
                           ]),

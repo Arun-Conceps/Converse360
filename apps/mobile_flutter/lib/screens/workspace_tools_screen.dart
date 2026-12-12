@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/theme.dart';
 import '../state/data_tools.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 /// Read-only look at what the workspace has built on the web: segments,
 /// automations, flows and AI agents. Editing stays on the web on purpose —
@@ -162,7 +163,7 @@ class _List extends ConsumerWidget {
     final rows = ref.watch(tab.provider);
     return rows.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => EmptyState('Could not load this list', hint: '$e'),
+      error: (e, _) => EmptyState('Could not load this list', hint: friendlyError(e)),
       data: (list) {
         if (list.isEmpty) {
           return _Empty(

@@ -7,6 +7,7 @@ import 'drafts.dart';
 import '../core/api.dart';
 import '../core/config.dart';
 import '../core/models.dart';
+import '../core/errors.dart';
 
 /// Same minimum as the web's password form.
 const minPasswordLength = 8;
@@ -153,7 +154,7 @@ class AuthController extends Notifier<AuthState> {
         state = state.copyWith(status: AuthStatus.error, error: e.message);
       }
     } catch (e) {
-      state = state.copyWith(status: AuthStatus.error, error: e.toString());
+      state = state.copyWith(status: AuthStatus.error, error: friendlyError(e));
     }
   }
 

@@ -9,6 +9,7 @@ import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 /// Deals board: stage tabs on top, one swipeable column per stage, move a deal
 /// with the named buttons on its card (spec 3.9).
@@ -85,7 +86,7 @@ class _DealsScreenState extends ConsumerState<DealsScreen> {
       ),
       body: board.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptyState('Could not load deals', hint: '$e'),
+        error: (e, _) => EmptyState('Could not load deals', hint: friendlyError(e)),
         data: (b) {
           if (b.stages.isEmpty) {
             return const EmptyState('No pipeline yet',

@@ -21,6 +21,7 @@ import '../state/data.dart';
 import '../state/data_more.dart';
 import '../state/data_c2.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 const _noteBg = Color(0xFFFBEFC9);
 const _noteFg = Color(0xFF6B4A00);
@@ -191,7 +192,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ref.invalidate(messagesProvider(_id));
       _text.clear();
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -446,6 +447,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final conv = ref.watch(conversationProvider(_id));
     final msgs = ref.watch(messagesProvider(_id));
     final members = ref.watch(membersProvider).value ?? const <TeamMember>[];
+    final membersLoaded = ref.watch(membersProvider).hasValue;
     final replies = ref.watch(quickRepliesProvider).value ?? const <QuickReply>[];
     final c = conv.value;
     final contactId = c?.contact?.id;
@@ -590,7 +592,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         Expanded(
           child: msgs.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => EmptyState('Could not load messages', hint: '$e'),
+            error: (e, _) => EmptyState('Could not load messages', hint: friendlyError(e)),
             data: (_) => items.isEmpty
                 ? const EmptyState('No messages yet')
                 : ListView.separated(
@@ -603,7 +605,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       final bubble = it.note != null
                           ? _NoteBubble(
                               note: it.note!,
-                              author: nameOf[it.note!.userId] ?? 'Teammate',
+                              author: nameOf[it.note!.userId] ??
+                                  (membersLoaded ? 'Former teammate' : ''),
                               mentionables: mentionables)
                           : _Bubble(it.message!);
                       // Newest first and reversed, so items[i + 1] is the

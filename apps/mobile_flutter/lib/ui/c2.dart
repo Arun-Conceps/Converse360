@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../core/theme.dart';
 import 'widgets.dart';
+import '../core/errors.dart';
 
 // Shared pieces for the business screens (team, analytics, billing, health,
 // campaigns...). Same visual language as Home / More: white cards with a soft
@@ -409,7 +410,7 @@ class AsyncSection<T> extends StatelessWidget {
         ),
         error: (e, _) => SoftCard(
           child: Column(spacing: 8, children: [
-            Text('Could not load this: $e',
+            Text('Could not load this. ${friendlyError(e)}',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: C.muted)),
             TextButton(onPressed: onRetry, child: const Text('Try again')),

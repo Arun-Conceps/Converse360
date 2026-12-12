@@ -10,6 +10,7 @@ import '../state/auth.dart';
 import '../state/data.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
+import '../core/errors.dart';
 
 /// Notifications grouped by day. Unread ones are tinted and carry a dot; the
 /// label under each title says what kind of thing happened.
@@ -81,7 +82,7 @@ class NotificationsScreen extends ConsumerWidget {
       ),
       body: n.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => EmptyState('Could not load notifications', hint: '$e'),
+        error: (e, _) => EmptyState('Could not load notifications', hint: friendlyError(e)),
         data: (list) {
           if (list.isEmpty) return const _Empty();
           // Keep the server's newest-first order; split into day groups.

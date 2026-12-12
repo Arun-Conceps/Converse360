@@ -15,6 +15,7 @@ import '../state/profile.dart';
 import 'profile_screen.dart';
 import 'profile_sheet.dart';
 import '../ui/notification_bell.dart';
+import '../core/errors.dart';
 
 /// More: a workspace header, then the menu grouped by what each item is for.
 /// One accent colour throughout; only Sign out is red, because it is the one
@@ -579,7 +580,7 @@ class _AvailabilityRow extends ConsumerWidget {
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not update your status: $e')),
+            SnackBar(content: Text('Could not update your status. ${friendlyError(e)}')),
           );
         }
       }

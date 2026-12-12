@@ -31,6 +31,16 @@ LockResult lockResultFor(LocalAuthExceptionCode code) => switch (code) {
 
 /// What to say, or null when nothing needs saying (success, or a cancel the
 /// person chose themselves).
+/// What the lock screen says after an unlock attempt, or null.
+String? unlockResultMessage(LockResult r) => switch (r) {
+  LockResult.ok || LockResult.cancelled => null,
+  LockResult.notSetUp =>
+    'This phone has no fingerprint or screen lock any more. Sign out, then sign in with your password.',
+  LockResult.lockedOut =>
+    'Too many attempts. Unlock your phone with its PIN, then tap Unlock.',
+  LockResult.failed => 'Could not confirm it is you. Tap Unlock to try again.',
+};
+
 String? lockResultMessage(LockResult r, {required bool turningOn}) =>
     switch (r) {
       LockResult.ok || LockResult.cancelled => null,
@@ -92,12 +102,28 @@ class AppLock extends Notifier<AppLockState> {
       await p.remove(_legacyKey);
     }
     on ??= false;
+    // A lock this phone can no longer answer (fingerprint and screen lock
+    // removed since it was turned on) would lock the app for good: every
+    // prompt ends "not set up" and turning it off needs a prompt too. With no
+    // screen lock the phone itself is open, so there is nothing left to guard.
+    if (on && !await _supportedSafely) {
+      on = false;
+      await p.setBool(lockPrefKey(uid), false);
+    }
     if (_userId != uid) return; // a newer user took over while we read
     state = AppLockState(enabled: on, locked: on && lockOnStart, loaded: true);
   }
 
   Future<bool> get supported async =>
       await _auth.isDeviceSupported() || await _auth.canCheckBiometrics;
+
+  Future<bool> get _supportedSafely async {
+    try {
+      return await supported;
+    } catch (_) {
+      return true; // unsure: keep the person's setting
+    }
+  }
 
   Future<LockResult> _prompt(String reason) async {
     try {
@@ -111,10 +137,10 @@ class AppLock extends Notifier<AppLockState> {
     }
   }
 
-  Future<bool> unlock() async {
+  Future<LockResult> unlock() async {
     final r = await _prompt('Unlock Converse360');
     if (r == LockResult.ok) state = state.copyWith(locked: false);
-    return r == LockResult.ok;
+    return r;
   }
 
   /// Turning it on or off both require proving it is you.

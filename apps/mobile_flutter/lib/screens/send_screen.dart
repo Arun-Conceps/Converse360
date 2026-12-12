@@ -12,6 +12,7 @@ import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
 import '../ui/c2.dart' show Callout;
 import 'c2/campaign_screens.dart' show showCampaignReport;
+import '../core/errors.dart';
 
 /// Broadcast reports, the template list, and "New broadcast" (spec 3.5).
 ///
@@ -88,7 +89,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final b = ref.watch(broadcastsProvider);
     return b.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => EmptyState('Could not load campaigns', hint: '$e'),
+      error: (e, _) => EmptyState('Could not load campaigns', hint: friendlyError(e)),
       data: (list) => list.isEmpty
           ? const _Empty(
               icon: Icons.campaign_outlined,
@@ -151,7 +152,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     final t = ref.watch(templatesProvider);
     return t.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => EmptyState('Could not load templates', hint: '$e'),
+      error: (e, _) => EmptyState('Could not load templates', hint: friendlyError(e)),
       data: (list) => list.isEmpty
           ? const _Empty(
               icon: Icons.description_outlined,
