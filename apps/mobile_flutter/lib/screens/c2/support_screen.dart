@@ -7,12 +7,12 @@ import '../../core/api.dart';
 import '../../core/theme.dart';
 import '../../state/auth.dart';
 import '../../state/data_ops.dart';
+import '../../core/config.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
 import 'plan_screen.dart';
 
 const supportEmail = 'support@converse360.in';
-const appVersion = '1.6.1';
 
 /// Expert support: a ticket filed here lands in the Converse360 support desk
 /// (the admin panel) with its response clock already running. Context sent
@@ -131,7 +131,7 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
         category: _category,
         severity: _severity,
         context: {
-          'app_version': appVersion,
+          'app_version': Config.appVersion,
           'platform': Platform.isIOS ? 'ios' : 'android',
           if (widget.screen != null) 'screen': widget.screen!,
         },

@@ -9,7 +9,7 @@ import '../state/access.dart';
 import '../state/auth.dart';
 import '../state/data_c2.dart';
 import '../state/data_ops.dart';
-import '../ui/c2.dart' show AvailabilityDot, memberRoleLabel, roleLabel;
+import '../ui/c2.dart' show AvailabilityDot, ownRoleLabel;
 import '../ui/widgets.dart';
 import '../state/profile.dart';
 import 'profile_screen.dart';
@@ -35,11 +35,8 @@ class MoreScreen extends ConsumerWidget {
     final showCampaigns = access.createCampaigns || access.approveCampaigns;
     final showMessaging = access.reply && view != RoleView.campaign;
 
-
     return Scaffold(
-      appBar: AppBar(title: const Text('More'),
-        actions: bellActions,
-      ),
+      appBar: AppBar(title: const Text('More'), actions: bellActions),
       // Bottom inset = the floating nav bar, which the page scrolls behind.
       body: MaxWidth(
         child: ListView(
@@ -252,7 +249,7 @@ class MoreScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             Center(
               child: Text(
-                'Converse360 · version 1.6.1',
+                'Converse360 · version ${Config.appVersion}',
                 style: TextStyle(color: C.muted, fontSize: 12),
               ),
             ),
@@ -296,13 +293,17 @@ class MoreScreen extends ConsumerWidget {
       builder: (_) => const PopScope(
         canPop: false,
         child: AlertDialog(
-          content: Row(spacing: 16, children: [
-            SizedBox(
+          content: Row(
+            spacing: 16,
+            children: [
+              SizedBox(
                 width: 22,
                 height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2.5)),
-            Text('Signing out…'),
-          ]),
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
+              Text('Signing out…'),
+            ],
+          ),
         ),
       ),
     );
@@ -339,87 +340,114 @@ class _Header extends ConsumerWidget {
     final p = ref.watch(myProfileProvider).value;
     // C2-23: an agent with the campaign grants is a Campaign Manager here.
     final access = ref.watch(accessProvider).value;
-    final roleText = role.isEmpty
-        ? ''
-        : role == 'agent' && access != null
-            ? memberRoleLabel(role, [
-                if (access.createCampaigns) 'campaign_manager',
-                if (access.approveCampaigns) 'campaign_approver',
-              ])
-            : roleLabel(role);
+    final roleText = ownRoleLabel(
+      role,
+      campaignManager: access?.createCampaigns ?? false,
+      campaignApprover: access?.approveCampaigns ?? false,
+    );
     return Container(
       decoration: cardDecoration(radius: 22),
-      child: Column(children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: () => context.push('/profile'),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(spacing: 14, children: [
-              const ProfileAvatar(size: 62),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
-                  children: [
-                    Text(p?.displayName ?? (email ?? ''),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: C.fg)),
-                    if (email != null)
-                      Text(email!,
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: () => context.push('/profile'),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                spacing: 14,
+                children: [
+                  const ProfileAvatar(size: 62),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          p?.displayName ?? (email ?? ''),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style:
-                              TextStyle(fontSize: 13, color: C.muted)),
-                    if (roleText.isNotEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(top: 4),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: C.surface2,
-                          borderRadius: BorderRadius.circular(99),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: C.fg,
+                          ),
                         ),
-                        child: Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
-                          Icon(Icons.verified_user_outlined,
-                              size: 14, color: C.muted),
-                          Text(roleText,
-                              style: TextStyle(
+                        if (email != null)
+                          Text(
+                            email!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: C.muted),
+                          ),
+                        if (roleText.isNotEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(top: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: C.surface2,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                Icon(
+                                  Icons.verified_user_outlined,
+                                  size: 14,
                                   color: C.muted,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700)),
-                        ]),
+                                ),
+                                Text(
+                                  roleText,
+                                  style: TextStyle(
+                                    color: C.muted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.edit_outlined, color: C.accent, size: 22),
+                      Text(
+                        'Edit',
+                        style: TextStyle(
+                          color: C.accent,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
-              Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.edit_outlined, color: C.accent, size: 22),
-                Text('Edit',
-                    style: TextStyle(
-                        color: C.accent, fontWeight: FontWeight.w800)),
-              ]),
-            ]),
+            ),
           ),
-        ),
-        if (canSwitch) ...[
-          const Divider(height: 1),
-          ListTile(
-            leading: Icon(Icons.business_outlined, color: C.muted),
-            title: Text(name,
+          if (canSwitch) ...[
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.business_outlined, color: C.muted),
+              title: Text(
+                name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('Workspace · tap to switch'),
-            trailing: const Icon(Icons.swap_horiz),
-            onTap: onTap,
-          ),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text('Workspace · tap to switch'),
+              trailing: const Icon(Icons.swap_horiz),
+              onTap: onTap,
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }
@@ -529,8 +557,7 @@ class _Row extends StatelessWidget {
                   ],
                 ),
               ),
-              trailing ??
-                  Icon(Icons.chevron_right, color: C.muted, size: 22),
+              trailing ?? Icon(Icons.chevron_right, color: C.muted, size: 22),
             ],
           ),
         ),
@@ -580,7 +607,11 @@ class _AvailabilityRow extends ConsumerWidget {
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not update your status. ${friendlyError(e)}')),
+            SnackBar(
+              content: Text(
+                'Could not update your status. ${friendlyError(e)}',
+              ),
+            ),
           );
         }
       }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config.dart';
+import 'core/http_client.dart';
 import 'core/secure_storage.dart';
 import 'core/theme.dart';
 import 'router.dart';
@@ -34,9 +35,10 @@ Future<void> main() async {
     url: Config.supabaseUrl,
     publishableKey: Config.supabaseAnonKey,
     authOptions: FlutterAuthClientOptions(localStorage: SecureSessionStorage()),
+    httpClient: appHttpClient,
   );
   await loadThemeMode();
-  runApp(const ProviderScope(child: ConverseApp()));
+  runApp(const ProviderScope(retry: noAutoRetry, child: ConverseApp()));
 }
 
 class ConverseApp extends ConsumerStatefulWidget {

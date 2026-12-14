@@ -1,17 +1,25 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/models.dart' show glyphSafe;
 import 'auth.dart';
 import 'data.dart';
 
 /// One line in a read-only workspace list (segment, automation, flow, agent).
+///
+/// QA-23 (1.6.4 retest): every one of these names was typed by somebody, so
+/// it is made safe to draw HERE, once, for all four lists. The Audience tab
+/// read segment names through this class and still drew "Hot leads — all
+/// channels" with a bar after the campaign wizard (which builds its own
+/// [AudienceOption]) had been fixed.
 class ToolRow {
-  const ToolRow({
-    required this.title,
-    required this.subtitle,
+  ToolRow({
+    required String title,
+    required String subtitle,
     this.badge,
     this.active,
     this.meta,
-  });
+  }) : title = glyphSafe(title),
+       subtitle = glyphSafe(subtitle);
   final String title;
   final String subtitle;
   final String? badge;
@@ -21,14 +29,14 @@ class ToolRow {
   final String? meta;
 }
 
-String _pretty(String? s) =>
-    (s ?? '').replaceAll('_', ' ').trim().isEmpty ? '' : '${s![0].toUpperCase()}${s.substring(1).replaceAll('_', ' ')}';
+String _pretty(String? s) => (s ?? '').replaceAll('_', ' ').trim().isEmpty
+    ? ''
+    : '${s![0].toUpperCase()}${s.substring(1).replaceAll('_', ' ')}';
 
 // Same rule as the rest of the app: RLS scopes to MEMBERSHIPS, so every query
 // names the active workspace itself.
 
-final segmentsProvider =
-    FutureProvider.autoDispose<List<ToolRow>>((ref) async {
+final segmentsProvider = FutureProvider.autoDispose<List<ToolRow>>((ref) async {
   final accountId = ref.watch(accountIdProvider);
   if (accountId == null) return const [];
   final rows = await sb
@@ -37,20 +45,23 @@ final segmentsProvider =
       .eq('account_id', accountId)
       .order('created_at', ascending: false);
   return rows
-      .map((r) => ToolRow(
-            title: r['name'] as String,
-            subtitle: (r['description'] as String?)?.trim().isNotEmpty == true
-                ? r['description'] as String
-                : (r['kind'] == 'dynamic'
+      .map(
+        (r) => ToolRow(
+          title: r['name'] as String,
+          subtitle: (r['description'] as String?)?.trim().isNotEmpty == true
+              ? r['description'] as String
+              : (r['kind'] == 'dynamic'
                     ? 'Saved filter, updates itself'
                     : 'Fixed list of contacts'),
-            badge: _pretty(r['kind'] as String?),
-          ))
+          badge: _pretty(r['kind'] as String?),
+        ),
+      )
       .toList();
 });
 
-final automationsProvider =
-    FutureProvider.autoDispose<List<ToolRow>>((ref) async {
+final automationsProvider = FutureProvider.autoDispose<List<ToolRow>>((
+  ref,
+) async {
   final accountId = ref.watch(accountIdProvider);
   if (accountId == null) return const [];
   final rows = await sb
@@ -98,7 +109,8 @@ final aiAgentsProvider = FutureProvider.autoDispose<List<ToolRow>>((ref) async {
   final rows = await sb
       .from('ai_agents')
       .select(
-          'name, channels, priority, is_active, auto_reply_enabled, test_mode')
+        'name, channels, priority, is_active, auto_reply_enabled, test_mode',
+      )
       .eq('account_id', accountId)
       .order('priority');
   return rows.map((r) {
@@ -106,8 +118,8 @@ final aiAgentsProvider = FutureProvider.autoDispose<List<ToolRow>>((ref) async {
     final mode = r['test_mode'] == true
         ? 'Test mode'
         : r['auto_reply_enabled'] == true
-            ? 'Auto-replies'
-            : 'Drafts only';
+        ? 'Auto-replies'
+        : 'Drafts only';
     return ToolRow(
       title: r['name'] as String,
       subtitle: '$mode  ·  ${ch.isEmpty ? 'any channel' : ch.join(', ')}',

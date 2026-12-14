@@ -10,7 +10,8 @@ import '../state/app_lock.dart';
 import '../state/appearance.dart';
 import '../state/auth.dart';
 import '../state/profile.dart';
-import '../ui/c2.dart' show toast, roleLabel;
+import '../state/access.dart';
+import '../ui/c2.dart' show toast, ownRoleLabel;
 import '../ui/widgets.dart';
 import 'profile_sheet.dart';
 import '../core/errors.dart';
@@ -137,6 +138,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _loaded = true;
     }
     final role = ref.watch(authProvider).workspace?.role ?? '';
+    final access = ref.watch(accessProvider).value;
+    final roleText = ownRoleLabel(
+      role,
+      campaignManager: access?.createCampaigns ?? false,
+      campaignApprover: access?.approveCampaigns ?? false,
+    );
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
@@ -147,130 +154,135 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         }
       },
       child: Scaffold(
-      appBar: AppBar(title: const Text('My profile')),
-      body: MaxWidth(
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            Center(
-              child: Semantics(
-                button: true,
-                label: 'Change photo',
-                child: GestureDetector(
-                  onTap: _changePhoto,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      ProfileAvatar(size: 120, file: _photo),
-                      Positioned(
-                        right: -2,
-                        bottom: 2,
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: C.accent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 3),
-                          ),
-                          child: const Icon(
-                            Icons.photo_camera,
-                            color: Colors.white,
-                            size: 19,
+        appBar: AppBar(title: const Text('My profile')),
+        body: MaxWidth(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              Center(
+                child: Semantics(
+                  button: true,
+                  label: 'Change photo',
+                  child: GestureDetector(
+                    onTap: _changePhoto,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ProfileAvatar(size: 120, file: _photo),
+                        Positioned(
+                          right: -2,
+                          bottom: 2,
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: C.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 3),
+                            ),
+                            child: const Icon(
+                              Icons.photo_camera,
+                              color: Colors.white,
+                              size: 19,
+                            ),
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Center(
+                child: TextButton(
+                  onPressed: _changePhoto,
+                  child: const Text(
+                    'Change photo',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                decoration: cardDecoration(radius: 22),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 14,
+                  children: [
+                    const Text(
+                      'Details',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
                       ),
-                    ],
-                  ),
+                    ),
+                    TextField(
+                      controller: _name,
+                      // Rebuild so PopScope knows whether there is an edit.
+                      onChanged: (_) => setState(() {}),
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        labelText: 'Full name *',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                    ),
+                    TextField(
+                      enabled: false,
+                      controller: TextEditingController(text: p?.email ?? ''),
+                      decoration: const InputDecoration(
+                        labelText: 'Email (sign-in)',
+                        prefixIcon: Icon(Icons.mail_outline),
+                      ),
+                    ),
+                    TextField(
+                      enabled: false,
+                      controller: TextEditingController(text: roleText),
+                      decoration: const InputDecoration(
+                        labelText: 'Role in this workspace',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                    ),
+                    AppButton(
+                      'Save changes',
+                      primary: _dirty,
+                      loading: _busy,
+                      onPressed: _save,
+                    ),
+                  ],
                 ),
               ),
-            ),
-            Center(
-              child: TextButton(
-                onPressed: _changePhoto,
-                child: const Text(
-                  'Change photo',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+              const SizedBox(height: 14),
+              Container(
+                decoration: cardDecoration(radius: 22),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  leading: Icon(Icons.lock_outline, color: C.accent),
+                  title: const Text(
+                    'Change password',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  subtitle: const Text('Signs out your other devices'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showChangePassword(context),
                 ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Container(
-              decoration: cardDecoration(radius: 22),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 14,
-                children: [
-                  const Text(
-                    'Details',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                  ),
-                  TextField(
-                    controller: _name,
-                    // Rebuild so PopScope knows whether there is an edit.
-                    onChanged: (_) => setState(() {}),
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Full name *',
-                      prefixIcon: Icon(Icons.person_outline),
-                    ),
-                  ),
-                  TextField(
-                    enabled: false,
-                    controller: TextEditingController(text: p?.email ?? ''),
-                    decoration: const InputDecoration(
-                      labelText: 'Email (sign-in)',
-                      prefixIcon: Icon(Icons.mail_outline),
-                    ),
-                  ),
-                  TextField(
-                    enabled: false,
-                    controller: TextEditingController(
-                      text: role.isEmpty ? '' : roleLabel(role),
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Role in this workspace',
-                      prefixIcon: Icon(Icons.badge_outlined),
-                    ),
-                  ),
-                  AppButton('Save changes',
-                      primary: _dirty, loading: _busy, onPressed: _save),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              decoration: cardDecoration(radius: 22),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                leading: Icon(Icons.lock_outline, color: C.accent),
-                title: const Text(
-                  'Change password',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                subtitle: const Text('Signs out your other devices'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => showChangePassword(context),
-              ),
-            ),
-            const SizedBox(height: 14),
-            const FingerprintCard(),
-            const SizedBox(height: 14),
-            const AppearanceCard(),
-            const SizedBox(height: 14),
-          ],
+              const SizedBox(height: 14),
+              const FingerprintCard(),
+              const SizedBox(height: 14),
+              const AppearanceCard(),
+              const SizedBox(height: 14),
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
@@ -292,21 +304,24 @@ class FingerprintCard extends ConsumerWidget {
       // C2-16: one node, so the switch is announced with its name.
       child: MergeSemantics(
         child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Icon(Icons.fingerprint, color: C.accent, size: 30),
-        title: const Text(
-          'Unlock with fingerprint',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 6,
+          ),
+          leading: Icon(Icons.fingerprint, color: C.accent, size: 30),
+          title: const Text(
+            'Unlock with fingerprint',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          subtitle: const Text('Sign in with one touch on this phone'),
+          trailing: Switch(
+            value: on,
+            activeThumbColor: Colors.white,
+            activeTrackColor: C.accent,
+            onChanged: toggle,
+          ),
+          onTap: () => toggle(!on),
         ),
-        subtitle: const Text('Sign in with one touch on this phone'),
-        trailing: Switch(
-          value: on,
-          activeThumbColor: Colors.white,
-          activeTrackColor: C.accent,
-          onChanged: toggle,
-        ),
-        onTap: () => toggle(!on),
-      ),
       ),
     );
   }
@@ -349,8 +364,11 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
       setState(() => _error = 'Enter your current password.');
       return;
     }
-    final problem =
-        newPasswordProblem(_pw.text, _again.text, current: _current.text);
+    final problem = newPasswordProblem(
+      _pw.text,
+      _again.text,
+      current: _current.text,
+    );
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -380,29 +398,32 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
     toast(context, 'Password changed. Other devices were signed out.');
   }
 
-  Widget _field(TextEditingController c, String label, List<String> hints,
-          {bool eye = false}) =>
-      TextField(
-        controller: c,
-        enabled: !_busy,
-        obscureText: !_show,
-        autocorrect: false,
-        enableSuggestions: false,
-        enableIMEPersonalizedLearning: false,
-        autofillHints: hints,
-        onChanged: (_) => setState(() => _error = null),
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: const Icon(Icons.lock_outline),
-          suffixIcon: eye
-              ? IconButton(
-                  tooltip: _show ? 'Hide passwords' : 'Show passwords',
-                  icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
-                  onPressed: () => setState(() => _show = !_show),
-                )
-              : null,
-        ),
-      );
+  Widget _field(
+    TextEditingController c,
+    String label,
+    List<String> hints, {
+    bool eye = false,
+  }) => TextField(
+    controller: c,
+    enabled: !_busy,
+    obscureText: !_show,
+    autocorrect: false,
+    enableSuggestions: false,
+    enableIMEPersonalizedLearning: false,
+    autofillHints: hints,
+    onChanged: (_) => setState(() => _error = null),
+    decoration: InputDecoration(
+      labelText: label,
+      prefixIcon: const Icon(Icons.lock_outline),
+      suffixIcon: eye
+          ? IconButton(
+              tooltip: _show ? 'Hide passwords' : 'Show passwords',
+              icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+              onPressed: () => setState(() => _show = !_show),
+            )
+          : null,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -415,11 +436,13 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
           'Change password',
           style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
         ),
-        _field(_current, 'Current password', const [AutofillHints.password],
-            eye: true),
+        _field(_current, 'Current password', const [
+          AutofillHints.password,
+        ], eye: true),
         _field(_pw, 'New password', const [AutofillHints.newPassword]),
-        _field(_again, 'Confirm new password',
-            const [AutofillHints.newPassword]),
+        _field(_again, 'Confirm new password', const [
+          AutofillHints.newPassword,
+        ]),
         if (_error != null)
           Text(_error!, style: TextStyle(color: C.bad, fontSize: 13.5)),
         Text(
@@ -427,8 +450,12 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
           'signed in to this account will be signed out.',
           style: TextStyle(color: C.muted, fontSize: 12.5),
         ),
-        AppButton('Change password',
-            primary: true, loading: _busy, onPressed: _save),
+        AppButton(
+          'Change password',
+          primary: true,
+          loading: _busy,
+          onPressed: _save,
+        ),
       ],
     ),
   );

@@ -16,7 +16,8 @@ class LockGate extends ConsumerStatefulWidget {
   ConsumerState<LockGate> createState() => _LockGateState();
 }
 
-class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver {
+class _LockGateState extends ConsumerState<LockGate>
+    with WidgetsBindingObserver {
   bool _prompting = false;
   String? _message;
   bool _autoPrompted = false;
@@ -35,11 +36,21 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
+    // QA-07: the fingerprint prompt is a window of its own, so showing it
+    // pauses this app and closing it (Cancel, Back) resumes it. Prompting on
+    // every resume therefore answered each Cancel with a new prompt, for
+    // ever, and our own lock screen with its Sign out never got the screen.
+    // Our own prompt is not "leaving the app".
+    if (_prompting) return;
     final lock = ref.read(appLockProvider.notifier);
-    if (s == AppLifecycleState.paused) lock.wentToBackground();
-    if (s == AppLifecycleState.resumed) {
-      lock.cameToForeground();
-      if (ref.read(appLockProvider).locked) _unlock();
+    if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) {
+      lock.wentToBackground();
+    }
+    // A return that re-locks resets the one automatic prompt; build() shows
+    // it. Coming back to a screen that was ALREADY locked shows that screen
+    // and its Unlock / Sign out, and prompts again only when asked.
+    if (s == AppLifecycleState.resumed && lock.cameToForeground()) {
+      _autoPrompted = false;
     }
   }
 
@@ -77,24 +88,32 @@ class _LockGateState extends ConsumerState<LockGate> with WidgetsBindingObserver
       backgroundColor: C.bg,
       body: SafeArea(
         child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, spacing: 20, children: [
-            const BrandWordmark(width: 220),
-            Icon(Icons.lock_outline, size: 34, color: C.muted),
-            const Text('Converse360 is locked',
-                style: TextStyle(fontWeight: FontWeight.w600)),
-            if (_message != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Text(_message!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: C.bad, fontSize: 13.5)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 20,
+            children: [
+              const BrandWordmark(width: 220),
+              Icon(Icons.lock_outline, size: 34, color: C.muted),
+              const Text(
+                'Converse360 is locked',
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
-            SizedBox(
-              width: 220,
-              child: AppButton('Unlock', primary: true, onPressed: _unlock),
-            ),
-            TextButton(onPressed: _signOut, child: const Text('Sign out')),
-          ]),
+              if (_message != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Text(
+                    _message!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: C.bad, fontSize: 13.5),
+                  ),
+                ),
+              SizedBox(
+                width: 220,
+                child: AppButton('Unlock', primary: true, onPressed: _unlock),
+              ),
+              TextButton(onPressed: _signOut, child: const Text('Sign out')),
+            ],
+          ),
         ),
       ),
     );

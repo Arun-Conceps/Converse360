@@ -93,6 +93,11 @@ class AuthController extends Notifier<AuthState> {
   ApiClient get _api => ref.read(apiProvider);
   static const _wsKey = 'c360_ws';
 
+  /// True once somebody signed in with a password in this run of the app.
+  /// The app lock reads it (N-11): a session restored from storage has proved
+  /// nothing about who is holding the phone; a typed password has.
+  static bool passwordSignInThisRun = false;
+
   @override
   AuthState build() {
     final sub = _sb.auth.onAuthStateChange.listen((d) => _onSession(d.session));
@@ -180,6 +185,7 @@ class AuthController extends Notifier<AuthState> {
     try {
       await _sb.auth
           .signInWithPassword(email: email.trim(), password: password);
+      passwordSignInThisRun = true;
       return null;
     } on AuthException catch (e) {
       return e.message;

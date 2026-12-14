@@ -34,8 +34,7 @@ LockResult lockResultFor(LocalAuthExceptionCode code) => switch (code) {
 /// What the lock screen says after an unlock attempt, or null.
 String? unlockResultMessage(LockResult r) => switch (r) {
   LockResult.ok || LockResult.cancelled => null,
-  LockResult.notSetUp =>
-    'This phone has no fingerprint or screen lock any more. Sign out, then sign in with your password.',
+  LockResult.notSetUp => 'This phone has no fingerprint or screen lock any more. Sign out, then sign in with your password.',
   LockResult.lockedOut =>
     'Too many attempts. Unlock your phone with its PIN, then tap Unlock.',
   LockResult.failed => 'Could not confirm it is you. Tap Unlock to try again.',
@@ -48,22 +47,29 @@ String? lockResultMessage(LockResult r, {required bool turningOn}) =>
         'Set up a fingerprint or screen lock on this phone first.',
       LockResult.lockedOut =>
         'Too many attempts. Unlock your phone with its PIN, then try again.',
-      LockResult.failed => turningOn
-          ? 'Could not turn on the app lock. Try again.'
-          : 'Could not confirm it is you.',
+      LockResult.failed =>
+        turningOn
+            ? 'Could not turn on the app lock. Try again.'
+            : 'Could not confirm it is you.',
     };
 
 /// Device-local biometric / screen-lock gate. It protects the app on THIS phone
 /// only; it is not an account credential and the server never sees it.
 class AppLockState {
-  const AppLockState({this.enabled = false, this.locked = false, this.loaded = false});
+  const AppLockState({
+    this.enabled = false,
+    this.locked = false,
+    this.loaded = false,
+  });
   final bool enabled;
   final bool locked;
   final bool loaded;
-  AppLockState copyWith({bool? enabled, bool? locked, bool? loaded}) => AppLockState(
-      enabled: enabled ?? this.enabled,
-      locked: locked ?? this.locked,
-      loaded: loaded ?? this.loaded);
+  AppLockState copyWith({bool? enabled, bool? locked, bool? loaded}) =>
+      AppLockState(
+        enabled: enabled ?? this.enabled,
+        locked: locked ?? this.locked,
+        loaded: loaded ?? this.loaded,
+      );
 }
 
 class AppLock extends Notifier<AppLockState> {
@@ -74,22 +80,23 @@ class AppLock extends Notifier<AppLockState> {
   /// fingerprint every time.
   static const grace = Duration(seconds: 30);
 
-  /// A cold start with the lock on starts locked; switching user afterwards
-  /// does not — they have just proved who they are with a password.
-  bool _coldStart = true;
+  /// N-11: what decides "starts locked" is whether a PASSWORD was typed in
+  /// this run of the app, not whether this is the first build. The old
+  /// first-build flag was spent before a restored session reached us (and on
+  /// a phone that kills the app in the background, every return is a cold
+  /// start), so the app opened with no prompt at all. Switching to another
+  /// user with a password still does not lock: they have just proved it.
   String? _userId;
 
   @override
   AppLockState build() {
     final uid = ref.watch(authProvider.select((s) => s.userId));
     _userId = uid;
-    final cold = _coldStart;
-    _coldStart = false;
     if (uid == null) {
       // Signed out: nothing to protect, and nobody's setting applies.
       return const AppLockState(loaded: true);
     }
-    _load(uid, lockOnStart: cold);
+    _load(uid, lockOnStart: !AuthController.passwordSignInThisRun);
     return const AppLockState();
   }
 
@@ -147,7 +154,8 @@ class AppLock extends Notifier<AppLockState> {
   Future<LockResult> setEnabled(bool on) async {
     if (on && !await supported) return LockResult.notSetUp;
     final r = await _prompt(
-        on ? 'Confirm to turn on app lock' : 'Confirm to turn off app lock');
+      on ? 'Confirm to turn on app lock' : 'Confirm to turn off app lock',
+    );
     if (r != LockResult.ok) return r;
     final uid = _userId;
     if (uid == null) return LockResult.failed;
@@ -157,15 +165,35 @@ class AppLock extends Notifier<AppLockState> {
     return LockResult.ok;
   }
 
-  void wentToBackground() => _backgroundedAt = DateTime.now();
+  /// Keeps the FIRST moment it left: `hidden` and `paused` both arrive on the
+  /// way out, and the second must not restart the clock.
+  void wentToBackground() => _backgroundedAt ??= DateTime.now();
 
-  void cameToForeground() {
-    final at = _backgroundedAt;
+  /// Returns true when this return re-locked the app, so the caller can tell a
+  /// fresh lock from coming back to a screen that was already locked.
+  bool cameToForeground() {
+    final relock = shouldRelock(
+      enabled: state.enabled,
+      locked: state.locked,
+      awayAt: _backgroundedAt,
+      now: DateTime.now(),
+    );
     _backgroundedAt = null;
-    if (state.enabled && at != null && DateTime.now().difference(at) > grace) {
-      state = state.copyWith(locked: true);
-    }
+    if (relock) state = state.copyWith(locked: true);
+    return relock;
   }
 }
+
+/// Pure: whether coming back after [awayAt] locks the app.
+bool shouldRelock({
+  required bool enabled,
+  required bool locked,
+  required DateTime? awayAt,
+  required DateTime now,
+}) =>
+    enabled &&
+    !locked &&
+    awayAt != null &&
+    now.difference(awayAt) > AppLock.grace;
 
 final appLockProvider = NotifierProvider<AppLock, AppLockState>(AppLock.new);

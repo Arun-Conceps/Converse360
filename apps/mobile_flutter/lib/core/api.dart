@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'http_client.dart';
 
 class ApiException implements Exception {
   ApiException(this.status, this.message, {this.code});
@@ -33,7 +34,7 @@ class ApiClient {
       });
     if (body != null) req.body = jsonEncode(body);
 
-    final res = await http.Response.fromStream(await req.send());
+    final res = await http.Response.fromStream(await appHttpClient.send(req));
     dynamic json;
     try {
       json = res.body.isEmpty ? null : jsonDecode(res.body);
