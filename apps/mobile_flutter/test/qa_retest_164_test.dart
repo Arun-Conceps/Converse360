@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:converse360/core/config.dart';
@@ -69,6 +70,14 @@ void main() {
         isFalse,
       );
     });
+  });
+
+  test('1.6.5 retest: a call or pop-up over the app starts the away clock', () {
+    expect(countsAsAway(AppLifecycleState.inactive), isTrue);
+    expect(countsAsAway(AppLifecycleState.hidden), isTrue);
+    expect(countsAsAway(AppLifecycleState.paused), isTrue);
+    expect(countsAsAway(AppLifecycleState.resumed), isFalse);
+    expect(countsAsAway(AppLifecycleState.detached), isFalse);
   });
 
   test('QA-23: names in the Audience, automation, flow and agent lists', () {

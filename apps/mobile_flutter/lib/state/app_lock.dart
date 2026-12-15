@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -183,6 +184,19 @@ class AppLock extends Notifier<AppLockState> {
     return relock;
   }
 }
+
+/// Pure: which lifecycle states start the away clock.
+///
+/// 1.6.5 retest (N-11, 1 run in 3): during a phone call the app came back
+/// unlocked after 70 seconds. A call screen or another app's pop-up over
+/// Converse360 often reports only `inactive`, never `hidden`/`paused`, so
+/// the clock never started. `inactive` counts now. Our OWN fingerprint
+/// prompt also reports `inactive`; LockGate ignores lifecycle events while
+/// it is prompting, so that does not count as leaving.
+bool countsAsAway(AppLifecycleState s) =>
+    s == AppLifecycleState.inactive ||
+    s == AppLifecycleState.hidden ||
+    s == AppLifecycleState.paused;
 
 /// Pure: whether coming back after [awayAt] locks the app.
 bool shouldRelock({

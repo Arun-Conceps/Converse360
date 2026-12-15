@@ -43,9 +43,7 @@ class _LockGateState extends ConsumerState<LockGate>
     // Our own prompt is not "leaving the app".
     if (_prompting) return;
     final lock = ref.read(appLockProvider.notifier);
-    if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) {
-      lock.wentToBackground();
-    }
+    if (countsAsAway(s)) lock.wentToBackground();
     // A return that re-locks resets the one automatic prompt; build() shows
     // it. Coming back to a screen that was ALREADY locked shows that screen
     // and its Unlock / Sign out, and prompts again only when asked.

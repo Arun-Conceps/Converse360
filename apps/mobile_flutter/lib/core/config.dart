@@ -10,7 +10,7 @@ class Config {
   /// Shown on More and attached to support tickets. N-09: it was typed in
   /// two places and both said 1.6.1 on build 1.6.4. Kept equal to
   /// pubspec.yaml's `version:` by a test (qa_retest_164_test.dart).
-  static const appVersion = '1.6.5';
+  static const appVersion = '1.6.6';
 
   static bool get isSet =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty && apiUrl.isNotEmpty;
