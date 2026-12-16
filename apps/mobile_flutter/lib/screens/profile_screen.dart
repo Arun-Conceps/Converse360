@@ -15,6 +15,7 @@ import '../ui/c2.dart' show toast, ownRoleLabel;
 import '../ui/widgets.dart';
 import 'profile_sheet.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 /// My profile: photo, name, sign-in email and role, then this phone's
 /// fingerprint lock and a password change. The person, not the workspace:
@@ -93,24 +94,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<bool> _confirmDiscard() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Discard your changes?'),
-        content: const Text('Your new name has not been saved.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep editing'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
+    return showConfirm(
+      context,
+      icon: Icons.edit_off_rounded,
+      title: 'Discard your changes?',
+      body: 'Your new name has not been saved.',
+      cancelLabel: 'Keep editing',
+      action: 'Discard',
+      danger: true,
     );
-    return ok == true;
   }
 
   Future<void> _save() async {
@@ -202,7 +194,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   onPressed: _changePhoto,
                   child: const Text(
                     'Change photo',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -218,7 +210,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       'Details',
                       style: TextStyle(
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     TextField(
@@ -267,7 +259,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   leading: Icon(Icons.lock_outline, color: C.accent),
                   title: const Text(
                     'Change password',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: const Text('Signs out your other devices'),
                   trailing: const Icon(Icons.chevron_right),
@@ -311,7 +303,7 @@ class FingerprintCard extends ConsumerWidget {
           leading: Icon(Icons.fingerprint, color: C.accent, size: 30),
           title: const Text(
             'Unlock with fingerprint',
-            style: TextStyle(fontWeight: FontWeight.w800),
+            style: TextStyle(fontWeight: FontWeight.w600),
           ),
           subtitle: const Text('Sign in with one touch on this phone'),
           trailing: Switch(
@@ -426,15 +418,16 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
   );
 
   @override
+  // Keyboard inset: applied by showAppSheet.
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    padding: EdgeInsets.zero,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
         const Text(
           'Change password',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
         _field(_current, 'Current password', const [
           AutofillHints.password,
@@ -479,7 +472,7 @@ class AppearanceCard extends ConsumerWidget {
               Icon(Icons.dark_mode_outlined, color: C.accent, size: 26),
               const Text(
                 'Appearance',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
               ),
             ],
           ),

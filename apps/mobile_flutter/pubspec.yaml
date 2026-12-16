@@ -52,6 +52,8 @@ dependencies:
   mime: ^2.1.0
   mobile_scanner: ^7.5.0
   share_plus: ^13.3.1
+  pdf: ^3.13.1
+  printing: ^5.15.1
 
 dev_dependencies:
   flutter_test:
@@ -90,6 +92,18 @@ flutter:
     - family: C360 Dashes
       fonts:
         - asset: assets/fonts/C360Dashes-Regular.ttf
+    # Plus Jakarta Sans (SIL OFL - see assets/fonts/PlusJakartaSans-OFL.txt):
+    # used ONLY inside exported campaign PDFs (lib/core/campaign_pdf.dart).
+    # The app's screens use the phone's own font (Roboto on Android).
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

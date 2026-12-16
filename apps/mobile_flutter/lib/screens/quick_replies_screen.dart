@@ -8,6 +8,7 @@ import '../state/auth.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 class QuickRepliesScreen extends ConsumerWidget {
   const QuickRepliesScreen({super.key});
@@ -21,6 +22,7 @@ class QuickRepliesScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: const Text('New quick reply'),
         content: Column(mainAxisSize: MainAxisSize.min, spacing: 10, children: [
           TextField(
@@ -35,8 +37,16 @@ class QuickRepliesScreen extends ConsumerWidget {
                   labelText: 'Message', helperText: 'Use {{name}}, {{first_name}}, {{phone}}')),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+          OutlinedButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              style: OutlinedButton.styleFrom(
+                  foregroundColor: C.fg, side: BorderSide(color: C.line)),
+              child: const Text('Cancel')),
+          GradientButton(
+              label: 'Save',
+              expand: false,
+              height: kHit,
+              onPressed: () => Navigator.pop(ctx, true)),
         ],
       ),
     );
@@ -83,7 +93,7 @@ class QuickRepliesScreen extends ConsumerWidget {
         ],
       ),
       body: list.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const LoadingView(),
         error: (e, _) => EmptyState('Could not load quick replies', hint: friendlyError(e)),
         data: (rows) => rows.isEmpty
             ? const EmptyState('No quick replies',

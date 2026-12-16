@@ -9,6 +9,7 @@ import '../../state/auth.dart';
 import '../../state/data_c2.dart';
 import '../../state/data_ops.dart';
 import '../../ui/c2.dart';
+import '../../ui/polish.dart';
 import '../../ui/widgets.dart';
 import '../../ui/notification_bell.dart';
 
@@ -64,7 +65,7 @@ class TeamScreen extends ConsumerWidget {
                                   text: count == null ? '…' : '$count',
                                   style: const TextStyle(
                                     fontSize: 27,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                                 TextSpan(
@@ -87,17 +88,13 @@ class TeamScreen extends ConsumerWidget {
                       ),
                     ),
                     if (_canManage(myRole))
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: C.accent,
-                          minimumSize: const Size(0, kHit),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                        ),
+                      GradientButton(
+                        label: 'Invite',
+                        icon: Icons.person_add_alt_1,
+                        expand: false,
+                        height: kHit,
+                        radius: 15,
                         onPressed: () => showInviteSheet(context, ref),
-                        icon: const Icon(Icons.person_add_alt_1, size: 18),
-                        label: const Text('Invite'),
                       ),
                   ],
                 ),
@@ -221,6 +218,7 @@ class TeamScreen extends ConsumerWidget {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text(d == null ? 'New department' : 'Rename department'),
         content: TextField(
           controller: ctl,
@@ -231,13 +229,17 @@ class TeamScreen extends ConsumerWidget {
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.pop(ctx),
+            style: OutlinedButton.styleFrom(
+                foregroundColor: C.fg, side: BorderSide(color: C.line)),
             child: const Text('Cancel'),
           ),
-          FilledButton(
+          GradientButton(
+            label: d == null ? 'Create' : 'Save',
+            expand: false,
+            height: kHit,
             onPressed: () => Navigator.pop(ctx, ctl.text),
-            child: Text(d == null ? 'Create' : 'Save'),
           ),
         ],
       ),
@@ -277,7 +279,7 @@ class TeamScreen extends ConsumerWidget {
               child: Text(
                 d.name,
                 style: const TextStyle(
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                   fontSize: 16,
                 ),
               ),
@@ -303,28 +305,17 @@ class TeamScreen extends ConsumerWidget {
     if (!context.mounted) return;
     if (action == 'rename') return _editDepartment(context, ref, d);
     if (action != 'delete') return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete ${d.name}?'),
-        content: const Text(
+    final ok = await showConfirm(
+      context,
+      icon: Icons.delete_outline,
+      danger: true,
+      title: 'Delete ${d.name}?',
+      body:
           'Nothing is lost: its conversations move to the shared queue, '
           'which every department can see.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.bad),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      action: 'Delete',
     );
-    if (ok != true) return;
+    if (!ok) return;
     try {
       await ref
           .read(apiProvider)
@@ -468,6 +459,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
   @override
   Widget build(BuildContext context) {
     final myRole = ref.watch(authProvider).workspace?.role;
+    // Keyboard inset: applied once by showAppSheet for every sheet.
     if (myRole != 'owner' && myRole != 'admin') {
       return const Padding(
         padding: EdgeInsets.all(12),
@@ -479,9 +471,9 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          const Text(
-            'Invite link ready',
-            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          const _SheetHeader(
+            icon: Icons.mark_email_read_outlined,
+            title: 'Invite link ready',
           ),
           Text(
             'Send this link to your teammate. It works once and expires in 7 days.',
@@ -496,6 +488,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
           ),
           AppButton(
             'Copy link',
+            primary: true,
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: _url!));
               if (context.mounted) toast(context, 'Link copied');
@@ -518,36 +511,96 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
     }
     // The API refuses a role above the inviter's own; admin+ may mint admin.
     const roles = ['agent', 'viewer', 'admin'];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        const Text(
-          'Invite a teammate',
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-        ),
-        TextField(
-          controller: _label,
-          maxLength: 80,
-          decoration: const InputDecoration(
-            labelText: 'Who is it for? (name or email, optional)',
+    return Padding(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SheetHeader(
+            icon: Icons.person_add_alt_1_outlined,
+            title: 'Invite a teammate',
+            subtitle: 'They get a one-time link that expires in 7 days.',
           ),
-        ),
-        DropdownButtonFormField<String>(
-          initialValue: _role,
-          decoration: const InputDecoration(labelText: 'Role'),
-          items: [
-            for (final r in roles)
-              DropdownMenuItem(value: r, child: Text(roleLabel(r))),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _label,
+            maxLength: 80,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              labelText: 'Who is it for? (optional)',
+              hintText: 'Name or email',
+              prefixIcon: Icon(Icons.badge_outlined),
+            ),
+          ),
+          const _SheetLabel('Role', icon: Icons.shield_outlined),
+          _Panel(
+            children: [
+              for (final r in roles)
+                _OptionTile(
+                  icon: _roleIcon(r),
+                  title: roleLabel(r),
+                  hint: _roleBlurb(r),
+                  selected: _role == r,
+                  onTap: () => setState(() => _role = r),
+                ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: TextStyle(color: C.bad, fontSize: 12.5)),
           ],
-          onChanged: (v) => setState(() => _role = v ?? 'agent'),
-        ),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: C.bad, fontSize: 12.5)),
-        AppButton('Create invite link', loading: _busy, onPressed: _create),
-      ],
+          const SizedBox(height: 16),
+          AppButton(
+            'Create invite link',
+            primary: true,
+            loading: _busy,
+            onPressed: _create,
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// Icon tile + title (+ subtitle) at the top of a team sheet.
+class _SheetHeader extends StatelessWidget {
+  const _SheetHeader({required this.icon, required this.title, this.subtitle});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 14,
+    children: [
+      Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: C.accentSoft,
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Icon(icon, color: C.accent, size: 24),
+      ),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+                color: C.fg,
+              ),
+            ),
+            if (subtitle != null)
+              Text(subtitle!, style: TextStyle(color: C.muted, fontSize: 13)),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 // ---- member detail ------------------------------------------------------------
@@ -598,28 +651,17 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
   }
 
   Future<void> _remove() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Remove ${widget.member.name}?'),
-        content: const Text(
+    final ok = await showConfirm(
+      context,
+      icon: Icons.person_remove_outlined,
+      danger: true,
+      title: 'Remove ${widget.member.name}?',
+      body:
           'They lose access to this workspace straight away. Their other '
           'workspaces are not affected. Reassign their open chats first.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.bad),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+      action: 'Remove',
     );
-    if (ok != true) return;
+    if (!ok) return;
     setState(() => _busy = true);
     try {
       await ref
@@ -649,53 +691,34 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
         )
         .toList();
     String? transferTo;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text('Suspend ${widget.member.name}?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'They lose access to this workspace straight away. Nothing is '
-                'deleted, and you can reactivate them with the same role.',
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String?>(
-                initialValue: transferTo,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Their open chats go to',
-                ),
-                items: [
-                  const DropdownMenuItem(
-                    value: null,
-                    child: Text('Nobody (unassigned)'),
-                  ),
-                  for (final t in team)
-                    DropdownMenuItem(value: t.userId, child: Text(t.name)),
-                ],
-                onChanged: (v) => setLocal(() => transferTo = v),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.bad),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Suspend'),
-            ),
-          ],
+    final ok = await showConfirm(
+      context,
+      icon: Icons.pause_circle_outline,
+      danger: true,
+      title: 'Suspend ${widget.member.name}?',
+      body:
+          'They lose access to this workspace straight away. Nothing is '
+          'deleted, and you can reactivate them with the same role.',
+      action: 'Suspend',
+      extra: (setLocal) => DropdownButtonFormField<String?>(
+        initialValue: transferTo,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Their open chats go to',
+          prefixIcon: Icon(Icons.forward_to_inbox_outlined),
         ),
+        items: [
+          const DropdownMenuItem(
+            value: null,
+            child: Text('Nobody (unassigned)'),
+          ),
+          for (final t in team)
+            DropdownMenuItem(value: t.userId, child: Text(t.name)),
+        ],
+        onChanged: (v) => setLocal(() => transferTo = v),
       ),
     );
-    if (ok != true) return;
+    if (!ok) return;
     setState(() => _busy = true);
     try {
       final r = await ref
@@ -728,29 +751,19 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     // Granting lets an agent start (or release) campaigns that cost money,
     // so it is confirmed; taking it away is not.
     if (on) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Let ${m.name} ${_capabilityVerb[cap]}?'),
-          content: Text(
-            cap == 'campaign_manager'
-                ? 'They will be able to create and schedule campaigns to your contacts. '
-                      'Your approval settings still apply.'
-                : 'They will be able to approve campaigns, which sends them to customers.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Allow'),
-            ),
-          ],
-        ),
+      final ok = await showConfirm(
+        context,
+        icon: cap == 'campaign_manager'
+            ? Icons.campaign_outlined
+            : Icons.verified_outlined,
+        title: 'Let ${m.name} ${_capabilityVerb[cap]}?',
+        body: cap == 'campaign_manager'
+            ? 'They will be able to create and schedule campaigns to your contacts. '
+                  'Your approval settings still apply.'
+            : 'They will be able to approve campaigns, which sends them to customers.',
+        action: 'Allow',
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
     final next = {...m.capabilities};
     on ? next.add(cap) : next.remove(cap);
@@ -823,68 +836,91 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     }
   }
 
+  /// Department picker: a sheet of icon rows with a check on the current
+  /// one, instead of a bare dropdown popup. Returns ('', none) or the id;
+  /// null when dismissed.
+  Future<void> _pickDepartment(Member m, List<Department> depts) async {
+    const none = '';
+    final picked = await showAppSheet<String>(
+      context,
+      builder: (ctx) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          const _SheetHeader(
+            icon: Icons.apartment_outlined,
+            title: 'Department',
+            subtitle: 'Groups chats and teammates; used by inbox scope.',
+          ),
+          const SizedBox(height: 10),
+          _OptionTile(
+            icon: Icons.do_not_disturb_on_outlined,
+            title: 'No department',
+            hint: 'Sees the shared queue only',
+            selected: m.departmentId == null,
+            onTap: () => Navigator.pop(ctx, none),
+          ),
+          for (final d in depts)
+            _OptionTile(
+              icon: Icons.groups_2_outlined,
+              title: d.name,
+              selected: m.departmentId == d.id,
+              onTap: () => Navigator.pop(ctx, d.id),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final v = picked == none ? null : picked;
+    if (v == m.departmentId) return;
+    final name = depts.where((d) => d.id == v).map((d) => d.name).firstOrNull;
+    await _setScope(
+      {
+        'department_id': v,
+        // Leaving a department cannot leave a department-only
+        // inbox pointing at nothing.
+        if (v == null && m.inboxScope == 'department') 'inbox_scope': 'all',
+      },
+      name == null ? '${m.name} has no department' : '${m.name} is in $name',
+    );
+  }
+
   /// Migration 117. Owners and admins always see every chat, so for them
   /// only the department (a label and a count) is offered.
   List<Widget> _inboxAccess(Member m) {
     final depts = ref.watch(departmentsProvider).value ?? const <Department>[];
     final scoped = m.role == 'agent' || m.role == 'viewer';
     if (depts.isEmpty && !scoped) return const [];
+    final deptName = depts
+        .where((d) => d.id == m.departmentId)
+        .map((d) => d.name)
+        .firstOrNull;
     return [
-      const SizedBox(height: 14),
-      const Text('Inbox access', style: TextStyle(fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8),
-      if (depts.isNotEmpty)
-        DropdownButtonFormField<String?>(
-          initialValue: depts.any((d) => d.id == m.departmentId)
-              ? m.departmentId
-              : null,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Department'),
-          items: [
-            const DropdownMenuItem(value: null, child: Text('No department')),
-            for (final d in depts)
-              DropdownMenuItem(value: d.id, child: Text(d.name)),
-          ],
-          onChanged: _busy
-              ? null
-              : (v) {
-                  if (v == m.departmentId) return;
-                  final name = depts
-                      .where((d) => d.id == v)
-                      .map((d) => d.name)
-                      .firstOrNull;
-                  _setScope(
-                    {
-                      'department_id': v,
-                      // Leaving a department cannot leave a department-only
-                      // inbox pointing at nothing.
-                      if (v == null && m.inboxScope == 'department')
-                        'inbox_scope': 'all',
-                    },
-                    name == null
-                        ? '${m.name} has no department'
-                        : '${m.name} is in $name',
-                  );
-                },
-        ),
-      if (scoped) ...[
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
+      const _SheetLabel('Inbox access', icon: Icons.inbox_outlined),
+      _Panel(
+        children: [
+          if (depts.isNotEmpty)
+            _OptionTile(
+              icon: Icons.apartment_outlined,
+              title: deptName ?? 'No department',
+              hint: 'Department · tap to change',
+              selected: false,
+              onTap: _busy ? null : () => _pickDepartment(m, depts),
+              trailing: Icon(Icons.chevron_right_rounded, color: C.muted),
+            ),
+          if (scoped)
             for (final s in inboxScopes)
-              ChoiceChip(
-                label: Text(inboxScopeLabel(s)),
+              _OptionTile(
+                icon: _scopeIcon(s),
+                title: inboxScopeLabel(s),
+                hint: inboxScopeHint(s),
                 selected: m.inboxScope == s,
-                selectedColor: C.accentSoft,
-                // C2-16: the chosen chip stays ENABLED (a no-op tap) — a
-                // disabled chip drops out of TalkBack, so the current choice
+                // C2-16: the chosen option stays ENABLED (a no-op tap) — a
+                // disabled one drops out of TalkBack, so the current choice
                 // was the one thing a screen reader could not find.
-                onSelected:
-                    _busy || (s == 'department' && m.departmentId == null)
+                onTap: _busy || (s == 'department' && m.departmentId == null)
                     ? null
-                    : (_) {
+                    : () {
                         if (m.inboxScope == s) return;
                         _setScope(
                           {'inbox_scope': s},
@@ -892,16 +928,16 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
                         );
                       },
               ),
-          ],
+        ],
+      ),
+      if (scoped && m.departmentId == null && depts.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          child: Text(
+            'Put them in a department to limit them to it.',
+            style: TextStyle(color: C.muted, fontSize: 12),
+          ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          m.departmentId == null && depts.isNotEmpty
-              ? '${inboxScopeHint(m.inboxScope)}. Put them in a department to limit them to it.'
-              : inboxScopeHint(m.inboxScope),
-          style: TextStyle(color: C.muted, fontSize: 12),
-        ),
-      ],
     ];
   }
 
@@ -913,130 +949,202 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     final isMe = m.userId == a.userId;
     final editable =
         _canManage(a.workspace?.role) && !isMe && m.role != 'owner';
+    final shown = shownAvailabilityOf(
+      m.availability,
+      ref.watch(presenceProvider).value?[m.userId],
+      suspended: m.suspended,
+    );
+    final open = load?.open ?? 0;
+    final resolved = (load?.total ?? 0) - open;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          spacing: 12,
-          children: [
-            AppAvatar(m.name, size: 56),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        // Header: avatar with its presence dot, name, email, role pill.
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: C.accentSoft,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            spacing: 14,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Text(
-                    m.name,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    m.email ?? roleLabel(m.role),
-                    style: TextStyle(color: C.muted),
+                  AppAvatar(m.name, size: 58),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: AvailabilityDot(shown, size: 15),
                   ),
                 ],
               ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    Text(
+                      m.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: C.fg,
+                      ),
+                    ),
+                    if (m.email != null && m.email != m.name)
+                      Text(
+                        m.email!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: C.muted, fontSize: 13),
+                      ),
+                    const SizedBox(height: 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: C.surface,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 5,
+                        children: [
+                          Icon(_roleIcon(m.role), size: 14, color: C.accent),
+                          Flexible(
+                            child: Text(
+                              memberRoleLabel(m.role, m.capabilities),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: C.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          spacing: 8,
+          children: [
+            _StatTile(
+              icon: Icons.mark_chat_unread_outlined,
+              value: '$open',
+              label: 'Open chats',
+            ),
+            // C2-21: resolved = closed, never "handled".
+            _StatTile(
+              icon: Icons.task_alt_rounded,
+              value: '$resolved',
+              label: 'Resolved',
             ),
           ],
         ),
-        const Divider(height: 26),
-        KeyValueRow('Role', memberRoleLabel(m.role, m.capabilities)),
-        KeyValueRow(
-          'Status',
-          m.suspended
-              ? 'Suspended since ${fmtDate(m.suspendedAt)}'
-              : availabilityLabels[shownAvailabilityOf(
-                      m.availability,
-                      ref.watch(presenceProvider).value?[m.userId],
-                      suspended: m.suspended,
-                    )] ??
-                    m.availability,
-        ),
-        KeyValueRow('Open conversations', '${load?.open ?? 0}'),
-        KeyValueRow(
-          'Resolved conversations',
-          '${(load?.total ?? 0) - (load?.open ?? 0)}',
-        ),
-        KeyValueRow('Joined', fmtDate(m.joinedAt)),
         const SizedBox(height: 10),
+        _Panel(
+          children: [
+            _FactRow(
+              icon: Icons.circle_outlined,
+              label: 'Status',
+              lead: AvailabilityDot(shown, size: 10),
+              value: m.suspended
+                  ? 'Suspended since ${fmtDate(m.suspendedAt)}'
+                  : availabilityLabels[shown] ?? m.availability,
+            ),
+            _FactRow(
+              icon: Icons.event_outlined,
+              label: 'Joined',
+              value: fmtDate(m.joinedAt),
+            ),
+          ],
+        ),
         if (editable) ...[
-          const Text(
-            'Change role',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final r in const ['admin', 'agent', 'viewer'])
-                ChoiceChip(
-                  label: Text(roleLabel(r)),
-                  selected: m.role == r,
-                  selectedColor: C.accentSoft,
-                  onSelected: _busy
-                      ? null
-                      : (_) {
-                          if (m.role != r) _setRole(r);
-                        },
-                ),
-            ],
+          const _SheetLabel('Role', icon: Icons.shield_outlined),
+          _RolePicker(
+            value: m.role,
+            onPick: _busy
+                ? null
+                : (r) {
+                    if (m.role != r) _setRole(r);
+                  },
           ),
           // Handoff permission matrix: an Agent gets campaign access only
           // when an Owner/Admin grants it. Owners/admins already have it and a
           // viewer may never send, so the toggles exist for agents only.
           if (m.role == 'agent') ...[
-            const SizedBox(height: 14),
-            const Text(
+            const _SheetLabel(
               'Campaign permissions',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              icon: Icons.campaign_outlined,
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Campaign Manager'),
-              subtitle: const Text('Create and schedule campaigns'),
-              value: m.capabilities.contains('campaign_manager'),
-              onChanged: _busy
-                  ? null
-                  : (v) => _setCapability('campaign_manager', v),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Campaign approver'),
-              subtitle: const Text(
-                'Approve or reject campaigns before they send',
-              ),
-              value: m.capabilities.contains('campaign_approver'),
-              onChanged: _busy
-                  ? null
-                  : (v) => _setCapability('campaign_approver', v),
+            _Panel(
+              children: [
+                _SwitchTile(
+                  icon: Icons.campaign_outlined,
+                  title: 'Campaign Manager',
+                  hint: 'Create and schedule campaigns',
+                  value: m.capabilities.contains('campaign_manager'),
+                  onChanged: _busy
+                      ? null
+                      : (v) => _setCapability('campaign_manager', v),
+                ),
+                _SwitchTile(
+                  icon: Icons.verified_outlined,
+                  title: 'Campaign approver',
+                  hint: 'Approve or reject campaigns before they send',
+                  value: m.capabilities.contains('campaign_approver'),
+                  onChanged: _busy
+                      ? null
+                      : (v) => _setCapability('campaign_approver', v),
+                ),
+              ],
             ),
           ],
           ..._inboxAccess(m),
-          const SizedBox(height: 14),
+          const _SheetLabel('Access', icon: Icons.lock_outline),
           if (m.suspended)
-            AppButton('Reactivate', loading: _busy, onPressed: _reactivate)
+            _ActionButton(
+              icon: Icons.play_circle_outline,
+              label: 'Reactivate',
+              busy: _busy,
+              onPressed: _reactivate,
+            )
           else if (m.role != 'admin' || a.workspace?.role == 'owner')
-            AppButton(
-              'Suspend access',
+            _ActionButton(
+              icon: Icons.pause_circle_outline,
+              label: 'Suspend access',
               danger: true,
-              loading: _busy,
+              busy: _busy,
               onPressed: _suspend,
             ),
           const SizedBox(height: 8),
-          AppButton(
-            'Remove from workspace',
+          _ActionButton(
+            icon: Icons.person_remove_outlined,
+            label: 'Remove from workspace',
             danger: true,
-            loading: _busy,
+            busy: _busy,
             onPressed: _remove,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           const Callout(
             'Role changes and removals are checked by the server and take effect '
             'on their next request.',
           ),
-        ] else
+        ] else ...[
+          const SizedBox(height: 12),
           Callout(
             isMe
                 ? 'This is you. Ask another admin or the owner to change your role.'
@@ -1044,7 +1152,375 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
                 ? 'The owner\'s access can only change by transferring ownership on the web.'
                 : 'Only an Owner or Admin can change access.',
           ),
+        ],
       ],
     );
   }
+}
+
+/// Full-width outlined action with a leading icon; red when [danger].
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.danger = false,
+    this.busy = false,
+  });
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool danger, busy;
+  @override
+  Widget build(BuildContext context) {
+    final tone = danger ? C.bad : C.accent;
+    return OutlinedButton.icon(
+      onPressed: busy ? null : onPressed,
+      icon: busy
+          ? AppLoader(color: tone, size: 6)
+          : Icon(icon, size: 20),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(kHit + 4),
+        foregroundColor: tone,
+        backgroundColor: danger ? C.badSoft : C.accentSoft,
+        side: BorderSide(color: tone.withValues(alpha: 0.35)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    );
+  }
+}
+
+// ---- shared pieces for the team sheets ----------------------------------------
+
+IconData _roleIcon(String role) => switch (role) {
+  'owner' => Icons.workspace_premium_outlined,
+  'admin' => Icons.admin_panel_settings_outlined,
+  'viewer' => Icons.visibility_outlined,
+  _ => Icons.support_agent,
+};
+
+String _roleBlurb(String role) => switch (role) {
+  'admin' => 'Manages the team, settings and every chat',
+  'viewer' => 'Reads chats and reports, sends nothing',
+  _ => 'Answers chats from the shared inbox',
+};
+
+IconData _scopeIcon(String s) => switch (s) {
+  'department' => Icons.groups_outlined,
+  'assigned' => Icons.assignment_ind_outlined,
+  _ => Icons.all_inbox_outlined,
+};
+
+
+/// Small caps label above a section of a sheet.
+class _SheetLabel extends StatelessWidget {
+  const _SheetLabel(this.text, {this.icon});
+  final String text;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 18, 2, 8),
+    child: Row(
+      spacing: 6,
+      children: [
+        if (icon != null) Icon(icon, size: 15, color: C.muted),
+        Text(
+          text.toUpperCase(),
+          style: TextStyle(
+            color: C.muted,
+            fontSize: 11.5,
+            letterSpacing: 0.8,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A tinted panel grouping one section of a sheet.
+class _Panel extends StatelessWidget {
+  const _Panel({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(6),
+    decoration: BoxDecoration(
+      color: C.bg,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: C.line),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: children,
+    ),
+  );
+}
+
+/// One selectable option: icon tile, title, optional hint, and a check when
+/// chosen. The chosen tile stays ENABLED (a no-op tap) so TalkBack can still
+/// find the current choice (C2-16); [onTap] null means unavailable.
+class _OptionTile extends StatelessWidget {
+  const _OptionTile({
+    required this.icon,
+    required this.title,
+    this.hint,
+    required this.selected,
+    required this.onTap,
+    this.trailing,
+  });
+  final IconData icon;
+  final String title;
+  final String? hint;
+  final bool selected;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Semantics(
+      selected: selected,
+      button: true,
+      enabled: enabled,
+      child: Material(
+        color: selected ? C.accentSoft : C.surface,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: kHit + 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? C.accent : Colors.transparent,
+                width: 1.2,
+              ),
+            ),
+            child: Opacity(
+              opacity: enabled || selected ? 1 : 0.45,
+              child: Row(
+                spacing: 12,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: selected ? C.accent : C.accentSoft,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 19,
+                      color: selected ? C.onAccent : C.accent,
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 1,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: C.fg,
+                          ),
+                        ),
+                        if (hint != null)
+                          Text(
+                            hint!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: C.muted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  trailing ??
+                      (selected
+                          ? Icon(
+                              Icons.check_circle_rounded,
+                              color: C.accent,
+                              size: 21,
+                            )
+                          : const SizedBox(width: 21)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Three side-by-side role cards (icon over label) for the member sheet.
+class _RolePicker extends StatelessWidget {
+  const _RolePicker({required this.value, required this.onPick});
+  final String value;
+  final ValueChanged<String>? onPick;
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: [
+      for (final r in const ['admin', 'agent', 'viewer'])
+        Expanded(
+          child: Semantics(
+            selected: value == r,
+            button: true,
+            child: Material(
+              color: value == r ? C.accentSoft : C.surface,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: onPick == null ? null : () => onPick!(r),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: value == r ? C.accent : C.line,
+                      width: value == r ? 1.2 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    spacing: 6,
+                    children: [
+                      Icon(
+                        _roleIcon(r),
+                        size: 22,
+                        color: value == r ? C.accent : C.muted,
+                      ),
+                      Text(
+                        roleLabel(r),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: value == r ? C.accent : C.fg,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// Toggle row with an icon tile, for the campaign permissions.
+class _SwitchTile extends StatelessWidget {
+  const _SwitchTile({
+    required this.icon,
+    required this.title,
+    required this.hint,
+    required this.value,
+    required this.onChanged,
+  });
+  final IconData icon;
+  final String title, hint;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  @override
+  Widget build(BuildContext context) => _OptionTile(
+    icon: icon,
+    title: title,
+    hint: hint,
+    selected: false,
+    onTap: onChanged == null ? null : () => onChanged!(!value),
+    trailing: Switch(value: value, onChanged: onChanged),
+  );
+}
+
+/// A figure in a small tinted tile (member sheet: open / resolved chats).
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+  final IconData icon;
+  final String value, label;
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: C.bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: C.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 6,
+        children: [
+          Icon(icon, size: 18, color: C.accent),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w600,
+              color: C.fg,
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: C.muted),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Label/value row with a leading icon (member sheet facts).
+class _FactRow extends StatelessWidget {
+  const _FactRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.lead,
+  });
+  final IconData icon;
+  final String label, value;
+  final Widget? lead;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    child: Row(
+      spacing: 12,
+      children: [
+        Icon(icon, size: 19, color: C.muted),
+        Expanded(
+          child: Text(label, style: TextStyle(color: C.muted, fontSize: 13.5)),
+        ),
+        ?lead,
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 13.5,
+              color: C.fg,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

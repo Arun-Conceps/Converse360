@@ -11,6 +11,7 @@ import '../../core/config.dart';
 import '../../ui/c2.dart';
 import '../../ui/widgets.dart';
 import 'plan_screen.dart';
+import '../../ui/polish.dart';
 
 const supportEmail = 'support@converse360.in';
 
@@ -192,12 +193,11 @@ class _NewTicketScreenState extends ConsumerState<NewTicketScreen> {
                   const Callout(
                       'Your workspace, app version and phone type are attached. '
                       'Never send passwords, OTPs or access tokens.'),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: C.accent,
-                        minimumSize: const Size.fromHeight(kHit)),
-                    onPressed: _busy ? null : _send,
-                    child: Text(_busy ? 'Sending…' : 'Send request'),
+                  GradientButton(
+                    label: 'Send request',
+                    icon: Icons.send_rounded,
+                    loading: _busy,
+                    onPressed: _send,
                   ),
                 ]),
           ),
@@ -276,7 +276,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                           children: [
                             Text(t.subject,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w800, fontSize: 17)),
+                                    fontWeight: FontWeight.w600, fontSize: 17)),
                             StatusChip(t.status),
                             KeyValueRow('Category',
                                 ticketCategories[t.category] ?? t.category),
@@ -309,7 +309,7 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                                       _ => e.by,
                                     },
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w700)),
+                                        fontWeight: FontWeight.w600)),
                                 if (e.body != null && e.body!.isNotEmpty)
                                   Text(e.body!),
                                 Text(fmtDate(e.at),
@@ -334,12 +334,11 @@ class _TicketScreenState extends ConsumerState<TicketScreen> {
                             errorText: _replyError),
                       ),
                       const SizedBox(height: 8),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                            backgroundColor: C.accent,
-                            minimumSize: const Size.fromHeight(kHit)),
-                        onPressed: _busy ? null : _send,
-                        child: Text(_busy ? 'Sending…' : 'Send reply'),
+                      GradientButton(
+                        label: 'Send reply',
+                        icon: Icons.send_rounded,
+                        loading: _busy,
+                        onPressed: _send,
                       ),
                     ],
                   ]);

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/inbox_logic.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import 'polish.dart';
 
 /// Initials on a soft tint; with [channel], a small badge of where the
 /// person reached us (WhatsApp, Instagram, website) sits on the corner.
@@ -98,7 +99,7 @@ class Pill extends StatelessWidget {
       decoration:
           BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
       child: Text(text,
-          style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w500)),
+          style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w600)),
     );
   }
 }
@@ -118,29 +119,33 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Primary = the shaded GradientButton, which keeps its colour and shows
+    // dots while loading instead of greying out.
+    if (primary) {
+      return GradientButton(
+          label: label,
+          onPressed: onPressed,
+          loading: loading,
+          danger: danger,
+          height: kHit,
+          radius: 12);
+    }
     final child = loading
-        ? const SizedBox(
-            width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+        ? AppLoader(color: danger ? C.bad : C.accent, size: 6)
         : Text(label, style: const TextStyle(fontWeight: FontWeight.w600));
     final enabled = onPressed != null && !loading;
     final shape =
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
     const size = Size.fromHeight(kHit);
-    return primary
-        ? FilledButton(
-            onPressed: enabled ? onPressed : null,
-            style: FilledButton.styleFrom(
-                minimumSize: size, shape: shape, backgroundColor: C.accent),
-            child: child)
-        : OutlinedButton(
-            onPressed: enabled ? onPressed : null,
-            style: OutlinedButton.styleFrom(
-                minimumSize: size,
-                shape: shape,
-                backgroundColor: C.surface,
-                foregroundColor: danger ? C.bad : C.fg,
-                side: BorderSide(color: C.line)),
-            child: child);
+    return OutlinedButton(
+        onPressed: enabled ? onPressed : null,
+        style: OutlinedButton.styleFrom(
+            minimumSize: size,
+            shape: shape,
+            backgroundColor: C.surface,
+            foregroundColor: danger ? C.bad : C.fg,
+            side: BorderSide(color: C.line)),
+        child: child);
   }
 }
 
@@ -280,7 +285,7 @@ class StatusChip extends StatelessWidget {
         Icon(icon, size: 13, color: fg),
         Text(label,
             style: TextStyle(
-                color: fg, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                color: fg, fontSize: 11.5, fontWeight: FontWeight.w600)),
       ]),
     );
   }
@@ -296,12 +301,14 @@ class SectionLabel extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
         child: Row(children: [
           Expanded(
-            child: Text(text.toUpperCase(),
+            // Sentence case, dark and bold ("Quick actions"), not small grey
+            // capitals: section titles should read as headings.
+            child: Text(text,
                 style: TextStyle(
-                    color: C.muted,
-                    fontSize: 11.5,
+                    color: C.fg,
+                    fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8)),
+                    letterSpacing: -0.2)),
           ),
           ?trailing,
         ]),
@@ -357,11 +364,18 @@ Future<T?> showAppSheet<T>(BuildContext context,
         maxWidth: kMaxContentWidth,
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
       ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: builder(ctx),
+      // The keyboard inset is applied HERE, once, so every sheet with a text
+      // field rises above the keyboard (the Invite sheet's field vanished
+      // under it). Sheets must not add viewInsets themselves.
+      builder: (ctx) => Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: builder(ctx),
+          ),
         ),
       ),
     );
@@ -386,6 +400,7 @@ class MaxWidth extends StatelessWidget {
 
 /// Lays children out in [columns] equal columns, dropping to one column when
 /// each would be narrower than [minItemWidth] (small phones, large text).
+/// Boxes in a row are even in height; a short last row spans the width.
 class ResponsiveGrid extends StatelessWidget {
   const ResponsiveGrid({
     super.key,
@@ -406,11 +421,26 @@ class ResponsiveGrid extends StatelessWidget {
             (c.maxWidth - spacing * (cols - 1)) / cols < minItemWidth) {
           cols--;
         }
-        final w = (c.maxWidth - spacing * (cols - 1)) / cols;
-        return Wrap(
+        // Rows, not a Wrap: every box in a row is as tall as the tallest
+        // (IntrinsicHeight + stretch), and a short last row's boxes share
+        // the full width, so an odd tile fills the gap instead of leaving a
+        // hole beside it.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: spacing,
-          runSpacing: spacing,
-          children: [for (final ch in children) SizedBox(width: w, child: ch)],
+          children: [
+            for (var i = 0; i < children.length; i += cols)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: spacing,
+                  children: [
+                    for (var j = i; j < i + cols && j < children.length; j++)
+                      Expanded(child: children[j]),
+                  ],
+                ),
+              ),
+          ],
         );
       });
 }

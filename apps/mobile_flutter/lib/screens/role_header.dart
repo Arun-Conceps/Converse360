@@ -46,7 +46,7 @@ class RoleHeader extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 13,
                         color: C.muted,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
@@ -56,7 +56,7 @@ class RoleHeader extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 19,
                         color: C.fg,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -103,7 +103,7 @@ Future<void> showRolePicker(BuildContext context, WidgetRef ref) async {
               alignment: Alignment.centerLeft,
               child: Text(
                 'Switch workspace view',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
               ),
             ),
           ),
@@ -120,7 +120,7 @@ Future<void> showRolePicker(BuildContext context, WidgetRef ref) async {
               ),
               title: Text(
                 v.label,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(v.blurb),
               trailing: v == current

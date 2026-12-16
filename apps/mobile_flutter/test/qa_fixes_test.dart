@@ -53,7 +53,7 @@ void main() {
 
     test('one percentage rule', () {
       expect(pctOf(8, 10), '80%');
-      expect(pctOf(0, 0), 'N/A');
+      expect(pctOf(0, 0), '0%');
     });
 
     test('a list row says which date it shows', () {

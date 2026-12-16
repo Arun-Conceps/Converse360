@@ -11,6 +11,7 @@ import '../state/data.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 /// Notifications grouped by day. Unread ones are tinted and carry a dot; the
 /// label under each title says what kind of thing happened.
@@ -81,7 +82,7 @@ class NotificationsScreen extends ConsumerWidget {
                 context.canPop() ? context.pop() : context.go('/home')),
       ),
       body: n.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const LoadingView(),
         error: (e, _) => EmptyState('Could not load notifications', hint: friendlyError(e)),
         data: (list) {
           if (list.isEmpty) return const _Empty();
@@ -112,7 +113,7 @@ class NotificationsScreen extends ConsumerWidget {
                         style: TextStyle(
                             color: C.muted,
                             fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             letterSpacing: 0.8)),
                   ),
                   Container(
@@ -171,7 +172,7 @@ class _TopBar extends StatelessWidget {
             Text(unread > 0 ? '$unread unread' : 'All caught up',
                 style: TextStyle(
                     color: unread > 0 ? C.onAccent : C.muted,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     fontSize: 13)),
           ]),
         ),
@@ -185,7 +186,7 @@ class _TopBar extends StatelessWidget {
             style: TextButton.styleFrom(
                 foregroundColor: C.accent,
                 minimumSize: const Size(0, kHit),
-                textStyle: const TextStyle(fontWeight: FontWeight.w700)),
+                textStyle: const TextStyle(fontWeight: FontWeight.w600)),
             icon: const Icon(Icons.done_all, size: 18),
             label: const Text('Mark all read'),
           ),
@@ -231,7 +232,7 @@ class _Row extends StatelessWidget {
                                 fontSize: 15,
                                 color: C.fg,
                                 fontWeight: unread
-                                    ? FontWeight.w800
+                                    ? FontWeight.w600
                                     : FontWeight.w600)),
                       ),
                       Text(relativeTime(x.createdAt),
@@ -239,7 +240,7 @@ class _Row extends StatelessWidget {
                               color: unread ? C.accent : C.muted,
                               fontSize: 12,
                               fontWeight:
-                                  unread ? FontWeight.w700 : FontWeight.w500)),
+                                  unread ? FontWeight.w600 : FontWeight.w600)),
                       if (unread)
                         Container(
                             width: 8,
@@ -256,11 +257,18 @@ class _Row extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 3),
                       child: Row(spacing: 6, children: [
-                        Text(kind.$2,
-                            style: TextStyle(
-                                color: C.accent,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700)),
+                        // Flexible + ellipsis: a long kind label
+                        // ("Was assigned to you · now unassigned")
+                        // overflowed narrow phones; "Open chat ›" must stay.
+                        Flexible(
+                          child: Text(kind.$2,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: C.accent,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600)),
+                        ),
                         if (x.conversationId != null) ...[
                           Text('·',
                               style: TextStyle(color: C.muted, fontSize: 11.5)),
@@ -300,7 +308,7 @@ class _Empty extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             const Text('No notifications yet',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             Text('Assignments and @mentions show up here.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: C.muted, height: 1.4)),

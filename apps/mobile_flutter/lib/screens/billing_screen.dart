@@ -8,6 +8,7 @@ import '../core/theme.dart';
 import '../state/auth.dart';
 import '../state/autopay.dart';
 import '../ui/widgets.dart';
+import '../ui/polish.dart';
 
 /// More → Plan & billing: the Autopay switch.
 ///
@@ -98,28 +99,17 @@ class _BillingScreenState extends ConsumerState<BillingScreen>
   }
 
   Future<void> _turnOff(AutopayState s) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Turn off autopay?'),
-        content: Text(
-          'Nothing more will be charged automatically.'
+    final ok = await showConfirm(
+      context,
+      icon: Icons.autorenew_rounded,
+      title: 'Turn off autopay?',
+      body: 'Nothing more will be charged automatically.'
           '${s.periodEndsAt != null ? ' Your plan stays active until ${formatDay(s.periodEndsAt!)}; after that you need to pay manually.' : ' You will need to pay manually.'}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep autopay'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.bad),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Turn off'),
-          ),
-        ],
-      ),
+      cancelLabel: 'Keep autopay',
+      action: 'Turn off',
+      danger: true,
     );
-    if (ok != true) return;
+    if (!ok) return;
 
     setState(() => _busy = true);
     try {
@@ -161,7 +151,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen>
                     async.when(
                       loading: () => const Padding(
                         padding: EdgeInsets.all(40),
-                        child: Center(child: CircularProgressIndicator()),
+                        child: Center(child: AppLoader()),
                       ),
                       error: (e, _) => _ErrorCard(
                         message: _errorText(e),
@@ -221,7 +211,7 @@ class _AutopayCard extends StatelessWidget {
                   children: [
                     Text(
                       'Autopay',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                     ),
                     Text(
                       'Charge the plan automatically by card or UPI. '
@@ -232,11 +222,7 @@ class _AutopayCard extends StatelessWidget {
                 ),
               ),
               if (busy)
-                const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+                const AppLoader(size: 7)
               else
                 Switch(
                   value: s.enabled,

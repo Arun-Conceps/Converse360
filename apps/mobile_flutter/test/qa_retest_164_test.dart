@@ -82,6 +82,8 @@ void main() {
 
   test('QA-23: names in the Audience, automation, flow and agent lists', () {
     final r = ToolRow(
+      id: 's1',
+      kind: 'segment',
       title: 'Hot leads — all channels',
       subtitle: 'Saved filter – updates',
     );

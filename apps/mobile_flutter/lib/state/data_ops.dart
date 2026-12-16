@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../core/theme.dart' show kNoValue;
 import '../core/api.dart';
 import 'auth.dart';
 
@@ -468,7 +467,8 @@ Future<void> requestCsat(ApiClient api, String conversationId) => api.request(
 
 /// Pure: "4 min", "1 h 20 min", "2 d 3 h".
 String fmtMinutes(double? m) {
-  if (m == null) return kNoValue;
+  // No replies to measure: 0, not "N/A" (product decision).
+  if (m == null) return '0 min';
   if (m < 1) return '< 1 min';
   if (m < 60) return '${m.round()} min';
   final h = m / 60;

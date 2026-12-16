@@ -22,6 +22,7 @@ import '../state/data_more.dart';
 import '../state/data_c2.dart';
 import '../ui/widgets.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 const _noteBg = Color(0xFFFBEFC9);
 const _noteFg = Color(0xFF6B4A00);
@@ -245,7 +246,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text('Priority',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
           ),
           for (final p in priorities.reversed)
             ListTile(
@@ -301,7 +302,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text('Move to department',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
             ),
             ListTile(
               leading: Icon(
@@ -389,23 +390,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// CSAT: sends Great / Okay / Poor buttons; the tap is recorded by the
   /// database (migration 112), so nothing here waits for it.
   Future<void> _askRating() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Ask for a rating?'),
-        content: const Text(
-            'The customer gets a message with three buttons: Great, Okay, Poor. '
-            'Their answer counts towards your CSAT.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.accent),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Send')),
-        ],
-      ),
+    final ok = await showConfirm(
+      context,
+      icon: Icons.star_rate_rounded,
+      title: 'Ask for a rating?',
+      body: 'The customer gets a message with three buttons: Great, Okay, Poor. '
+          'Their answer counts towards your CSAT.',
+      action: 'Send',
     );
-    if (ok != true) return;
+    if (!ok) return;
     try {
       await requestCsat(ref.read(apiProvider), _id);
       _toast('Rating request sent');
@@ -428,7 +421,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           const Padding(
               padding: EdgeInsets.all(16),
               child: Text('Assign to',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
           for (final m in members)
             ListTile(
               leading: AppAvatar(m.displayName, size: 34),
@@ -518,7 +511,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               Text(name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               Text(
                   c == null
                       ? ''
@@ -591,7 +584,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         if (c != null && !windowOpen) BannerStrip(closedWindowNotice(c.channel)),
         Expanded(
           child: msgs.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const LoadingView(),
             error: (e, _) => EmptyState('Could not load messages', hint: friendlyError(e)),
             data: (_) => items.isEmpty
                 ? const EmptyState('No messages yet')
@@ -756,10 +749,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ? null
                         : () => _submit(c, mentionables),
                     icon: _busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        ? const AppLoader(color: Colors.white, size: 5)
                         : Icon(_mode == _Mode.note ? Icons.sticky_note_2_outlined : Icons.send,
                             size: 18),
                   ),
@@ -860,7 +850,7 @@ class _NoteBubble extends StatelessWidget {
               for (final s in splitMentions(note.text, mentionables))
                 TextSpan(
                     text: s.text,
-                    style: s.userId != null ? const TextStyle(fontWeight: FontWeight.w700) : null),
+                    style: s.userId != null ? const TextStyle(fontWeight: FontWeight.w600) : null),
             ],
           )),
           const SizedBox(height: 2),
@@ -886,7 +876,7 @@ class _DaySeparator extends StatelessWidget {
         ),
         child: Text(label,
             style: TextStyle(
-                color: C.muted, fontSize: 12, fontWeight: FontWeight.w700)),
+                color: C.muted, fontSize: 12, fontWeight: FontWeight.w600)),
       ),
     ),
   );

@@ -83,6 +83,7 @@ class _ShadedPages extends PageTransitionsBuilder {
 /// bar. Words do not.
 const kNoValue = 'N/A';
 
+
 /// Spec section 4: 44pt minimum touch targets.
 const double kHit = 44;
 
@@ -108,6 +109,13 @@ ThemeData buildTheme() {
         TargetPlatform.macOS: _ShadedPages(),
         TargetPlatform.linux: _ShadedPages(),
       },
+    ),
+    // Any indicator not replaced by AppLoader (ui/polish.dart) still matches.
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: C.accent,
+      linearTrackColor: C.accentSoft,
+      circularTrackColor: C.accentSoft,
+      strokeCap: StrokeCap.round,
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: C.surface,
@@ -136,7 +144,7 @@ ThemeData buildTheme() {
       surfaceTintColor: Colors.transparent,
       titleTextStyle: TextStyle(
         fontSize: 19,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
         color: C.fg,
       ),
     ),
@@ -162,8 +170,8 @@ ThemeData buildTheme() {
         (s) => TextStyle(
           fontSize: 12,
           fontWeight: s.contains(WidgetState.selected)
-              ? FontWeight.w700
-              : FontWeight.w500,
+              ? FontWeight.w600
+              : FontWeight.w600,
           color: s.contains(WidgetState.selected) ? C.accent : C.muted,
         ),
       ),

@@ -5,16 +5,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/api.dart';
 import '../../core/broadcast_compose.dart';
+import '../../core/campaign_pdf.dart';
 import '../../core/campaign_report.dart';
 import '../../state/access.dart';
 import '../../core/models_more.dart';
 import '../../core/theme.dart';
 import '../../state/auth.dart';
+import '../../state/campaign_report_data.dart';
 import '../../state/data_c2.dart';
 import '../../state/data_ops.dart';
 import '../../state/data_more.dart';
 import '../../state/data_tools.dart';
 import '../../ui/c2.dart';
+import '../../ui/polish.dart';
 import '../../ui/widgets.dart';
 import '../../ui/notification_bell.dart';
 import '../../core/errors.dart';
@@ -74,6 +77,33 @@ class CampaignReportSheet extends ConsumerStatefulWidget {
 }
 
 class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
+  static String? _connectedNumber(dynamic j) {
+    if (j is! Map || j['connected'] != true) return null;
+    final info = j['phone_info'];
+    return info is Map ? info['display_phone_number'] as String? : null;
+  }
+
+  /// Loads the recipients, details and approval trail, then builds the PDF.
+  Future<void> _sharePdf(Broadcast b) async {
+    final accountId = ref.read(accountIdProvider);
+    final auth = ref.read(authProvider);
+    final data = accountId == null
+        ? null
+        : await loadCampaignReportData(
+            api: ref.read(apiProvider),
+            accountId: accountId,
+            b: b,
+            workspace: auth.workspace?.name,
+            // The workspace's connected number. Read directly: the
+            // autoDispose health provider has no listener here.
+            sendingNumber: ref
+                .read(apiProvider)
+                .request('GET', '/whatsapp/config')
+                .then(_connectedNumber),
+          );
+    await shareCampaignPdf(b, data: data);
+  }
+
   bool _busy = false;
 
   Broadcast get _b {
@@ -100,29 +130,18 @@ class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
   }
 
   Future<void> _cancel(Broadcast x) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cancel this campaign?'),
-        content: Text(
-          x.status == 'paused'
-              ? '"${x.name}" stops here. Recipients not yet reached will not get it.'
-              : '"${x.name}" will not be sent.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep it'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.bad),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancel campaign'),
-          ),
-        ],
-      ),
+    final ok = await showConfirm(
+      context,
+      icon: Icons.cancel_schedule_send_outlined,
+      title: 'Cancel this campaign?',
+      body: x.status == 'paused'
+          ? '"${x.name}" stops here. Recipients not yet reached will not get it.'
+          : '"${x.name}" will not be sent.',
+      cancelLabel: 'Keep it',
+      action: 'Cancel campaign',
+      danger: true,
     );
-    if (ok == true && mounted) {
+    if (ok && mounted) {
       await _run('/whatsapp/broadcasts/${x.id}/cancel', 'Campaign cancelled.');
     }
   }
@@ -141,7 +160,7 @@ class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
         Row(children: [
           Expanded(
             child: Text(b.name,
-                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
           ),
           StatusChip(b.status),
         ]),
@@ -150,7 +169,7 @@ class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
         const SizedBox(height: 8),
         if (out) ...[
           SoftCard(
-            child: Bars(
+            child: FunnelChart(
               [b.total, b.sent, b.delivered, b.read, b.replied],
               const ['Recipients', 'Sent', 'Delivered', 'Read', 'Replied'],
             ),
@@ -188,6 +207,7 @@ class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
               '${b.failed == 1 ? '1 message' : '${fmtInt(b.failed)} messages'} could not be sent.',
               icon: Icons.error_outline),
         const SizedBox(height: 6),
+        _PdfButton(onShare: () => _sharePdf(b)),
         // Migration 115: a running campaign can be paused and resumed; a
         // paused or scheduled one cancelled. The server decides; these only
         // appear where it would agree.
@@ -216,6 +236,129 @@ class _CampaignReportSheetState extends ConsumerState<CampaignReportSheet> {
             onPressed: () => _cancel(b),
           ),
       ],
+    );
+  }
+}
+
+/// Builds the PDF and opens the share sheet; a failure says so instead of
+/// doing nothing.
+Future<void> sharePdfSafely(
+    BuildContext context, Future<void> Function() share) async {
+  try {
+    await share();
+  } catch (_) {
+    if (context.mounted) toast(context, 'Could not create the PDF.');
+  }
+}
+
+/// "Download PDF" on the report sheet, with its own busy state so the
+/// sheet's action buttons are not disabled while the file is built.
+class _PdfButton extends StatefulWidget {
+  const _PdfButton({required this.onShare});
+  final Future<void> Function() onShare;
+  @override
+  State<_PdfButton> createState() => _PdfButtonState();
+}
+
+class _PdfButtonState extends State<_PdfButton> {
+  bool _busy = false;
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        onPressed: _busy
+            ? null
+            : () async {
+                setState(() => _busy = true);
+                await sharePdfSafely(context, widget.onShare);
+                if (mounted) setState(() => _busy = false);
+              },
+        icon: _busy
+            ? const AppLoader(size: 6)
+            : Icon(Icons.picture_as_pdf_outlined, color: C.accent),
+        label: Text(_busy ? 'Preparing PDF…' : 'Download PDF',
+            style: TextStyle(color: C.accent, fontWeight: FontWeight.w600)),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(kHit + 4),
+          side: BorderSide(color: C.accent.withValues(alpha: 0.5)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      );
+}
+
+/// The campaign funnel as columns. Its own widget, not ui/c2.dart's Bars:
+/// Bars sizes its bars from a fixed height and overflowed by 2 px (more at
+/// larger text). Here the bar is the FLEXIBLE part of each column, so the
+/// value and label take whatever height the text needs and the bar gets
+/// the rest: it cannot overflow at any text scale.
+class FunnelChart extends StatelessWidget {
+  const FunnelChart(this.values, this.labels, {super.key, this.height = 160});
+  final List<int> values;
+  final List<String> labels;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxV = values.fold<int>(0, (a, b) => b > a ? b : a);
+    final top = maxV == 0 ? -1 : values.indexOf(maxV);
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+    return Semantics(
+      container: true,
+      label: [
+        for (var i = 0; i < values.length; i++)
+          '${labels[i]}: ${fmtInt(values[i])}',
+      ].join(', '),
+      excludeSemantics: true,
+      child: SizedBox(
+        // Room for two lines of text grows with the text size.
+        height: height + 24 * (scale - 1),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 8,
+          children: [
+            for (var i = 0; i < values.length; i++)
+              Expanded(
+                child: Column(children: [
+                  Text(fmtInt(values[i]),
+                      maxLines: 1,
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: i == top ? C.fg : C.muted,
+                          fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(
+                            begin: 0,
+                            end: maxV == 0 ? 0 : values[i] / maxV),
+                        duration: const Duration(milliseconds: 600),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, f, _) => FractionallySizedBox(
+                          heightFactor: f.clamp(0.03, 1.0),
+                          widthFactor: 1,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: i == top ? kBrandGradient : null,
+                              color: i == top ? null : C.accentSoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(labels[i],
+                        maxLines: 1,
+                        style: TextStyle(fontSize: 10.5, color: C.muted)),
+                  ),
+                ]),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -322,7 +465,18 @@ class ReportsScreen extends ConsumerWidget {
     final list = ref.watch(broadcastsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Campaign reports'),
-        actions: bellActions,
+        actions: [
+          if (list.value?.isNotEmpty ?? false)
+            IconButton(
+              tooltip: 'Download PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => sharePdfSafely(
+                  context,
+                  () => shareCampaignsPdf(list.value!,
+                      workspace: ref.read(authProvider).workspace?.name)),
+            ),
+          ...bellActions,
+        ],
       ),
       body: TabPage(
         onRefresh: () => ref.refresh(broadcastsProvider.future),
@@ -345,7 +499,7 @@ class ReportsScreen extends ConsumerWidget {
                 ]),
                 const SectionLabel('Funnel, campaigns that went out'),
                 SoftCard(
-                  child: Bars(
+                  child: FunnelChart(
                     [t.recipients, t.sent, t.delivered, t.read, t.replied],
                     const ['Recipients', 'Sent', 'Delivered', 'Read', 'Replied'],
                   ),
@@ -384,23 +538,17 @@ class ApprovalsScreen extends ConsumerWidget {
   const ApprovalsScreen({super.key});
 
   Future<void> _approve(BuildContext context, WidgetRef ref, PendingCampaign p) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Approve “${p.name}”?'),
-        content: Text(p.scheduledAt != null && p.scheduledAt!.isAfter(DateTime.now())
-            ? 'It will be sent to ${fmtInt(p.recipients)} contacts at ${fmtDate(p.scheduledAt)}.'
-            : 'It will start sending to ${fmtInt(p.recipients)} contacts now.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.accent),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Approve')),
-        ],
-      ),
+    final ok = await showConfirm(
+      context,
+      icon: Icons.verified_outlined,
+      title: 'Approve “${p.name}”?',
+      body: p.scheduledAt != null && p.scheduledAt!.isAfter(DateTime.now())
+          ? 'It will be sent to ${fmtInt(p.recipients)} contacts at ${fmtDate(p.scheduledAt)}.'
+          : 'It will start sending to ${fmtInt(p.recipients)} contacts now.',
+      cancelLabel: 'Back',
+      action: 'Approve',
     );
-    if (ok != true) return;
+    if (!ok) return;
     try {
       final status = await approveCampaign(ref.read(apiProvider), p.id);
       ref.invalidate(pendingApprovalsProvider);
@@ -415,27 +563,22 @@ class ApprovalsScreen extends ConsumerWidget {
 
   Future<void> _reject(BuildContext context, WidgetRef ref, PendingCampaign p) async {
     final ctl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Reject “${p.name}”?'),
-        content: TextField(
-          controller: ctl,
-          maxLength: 500,
-          decoration: const InputDecoration(labelText: 'Reason (shown to the creator)'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.bad),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Reject')),
-        ],
+    final ok = await showConfirm(
+      context,
+      icon: Icons.block,
+      title: 'Reject “${p.name}”?',
+      cancelLabel: 'Back',
+      action: 'Reject',
+      danger: true,
+      extra: (_) => TextField(
+        controller: ctl,
+        maxLength: 500,
+        decoration: const InputDecoration(labelText: 'Reason (shown to the creator)'),
       ),
     );
     final reason = ctl.text.trim();
     ctl.dispose();
-    if (ok != true) return;
+    if (!ok) return;
     try {
       await rejectCampaign(ref.read(apiProvider), p.id, reason);
       ref.invalidate(pendingApprovalsProvider);
@@ -449,21 +592,16 @@ class ApprovalsScreen extends ConsumerWidget {
   /// C2-18: the submitter can take back a campaign nobody has decided on.
   /// It is the cancel route, which logs a "cancelled" approval event.
   Future<void> _withdraw(BuildContext context, WidgetRef ref, PendingCampaign p) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Withdraw “${p.name}”?'),
-        content: const Text(
-            'It leaves the approval queue and is cancelled. Nothing was sent.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Withdraw')),
-        ],
-      ),
+    final ok = await showConfirm(
+      context,
+      icon: Icons.undo_rounded,
+      title: 'Withdraw “${p.name}”?',
+      body: 'It leaves the approval queue and is cancelled. Nothing was sent.',
+      cancelLabel: 'Back',
+      action: 'Withdraw',
+      danger: true,
     );
-    if (ok != true) return;
+    if (!ok) return;
     try {
       await ref
           .read(apiProvider)
@@ -484,7 +622,7 @@ class ApprovalsScreen extends ConsumerWidget {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text('Campaign approval',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
           ),
           for (final e in approvalModes.entries)
             ListTile(
@@ -519,32 +657,22 @@ class ApprovalsScreen extends ConsumerWidget {
   Future<void> _editLimit(BuildContext context, WidgetRef ref, String key,
       String title, String help, int? current) async {
     final ctl = TextEditingController(text: current?.toString() ?? '');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(title),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(help, style: TextStyle(color: C.muted, fontSize: 13)),
-          const SizedBox(height: 10),
-          TextField(
-            controller: ctl,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-                labelText: 'Recipients', hintText: 'Empty = no limit'),
-          ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.accent),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Save')),
-        ],
+    final ok = await showConfirm(
+      context,
+      icon: Icons.groups_2_outlined,
+      title: title,
+      body: help,
+      action: 'Save',
+      extra: (_) => TextField(
+        controller: ctl,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(
+            labelText: 'Recipients', hintText: 'Empty = no limit'),
       ),
     );
     final raw = ctl.text.trim();
     ctl.dispose();
-    if (ok != true || !context.mounted) return;
+    if (!ok || !context.mounted) return;
     final n = raw.isEmpty ? null : int.tryParse(raw);
     if (raw.isNotEmpty && (n == null || n < 1)) {
       toast(context, 'Enter a whole number, or leave it empty');
@@ -559,33 +687,23 @@ class ApprovalsScreen extends ConsumerWidget {
       {bool allowEmpty = true}) async {
     final ctl = TextEditingController(
         text: current == null ? '' : (current / 100).toStringAsFixed(2));
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(title),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(help, style: TextStyle(color: C.muted, fontSize: 13)),
-          const SizedBox(height: 10),
-          TextField(
-            controller: ctl,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-                prefixText: currency == 'INR' ? '₹ ' : '$currency ',
-                hintText: allowEmpty ? 'Empty = none' : 'e.g. 0.86'),
-          ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.accent),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Save')),
-        ],
+    final ok = await showConfirm(
+      context,
+      icon: Icons.currency_rupee_rounded,
+      title: title,
+      body: help,
+      action: 'Save',
+      extra: (_) => TextField(
+        controller: ctl,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+            prefixText: currency == 'INR' ? '₹ ' : '$currency ',
+            hintText: allowEmpty ? 'Empty = none' : 'e.g. 0.86'),
       ),
     );
     final raw = ctl.text;
     ctl.dispose();
-    if (ok != true || !context.mounted) return;
+    if (!ok || !context.mounted) return;
     int? minor;
     try {
       minor = parseMoneyToMinor(raw);
@@ -705,7 +823,7 @@ class ApprovalsScreen extends ConsumerWidget {
                           children: [
                             Text(p.name,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w800, fontSize: 15)),
+                                    fontWeight: FontWeight.w600, fontSize: 15)),
                             KeyValueRow('Template', p.template),
                             KeyValueRow('Audience', '${fmtInt(p.recipients)} contacts'),
                             if (p.objective != null)

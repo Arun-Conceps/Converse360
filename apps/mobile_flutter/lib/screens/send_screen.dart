@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/campaign_pdf.dart';
 import '../core/campaign_report.dart';
 import '../core/models_more.dart';
 import '../state/access.dart';
@@ -11,8 +12,9 @@ import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
 import '../ui/c2.dart' show Callout;
-import 'c2/campaign_screens.dart' show showCampaignReport;
+import 'c2/campaign_screens.dart' show showCampaignReport, sharePdfSafely;
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 /// Broadcast reports, the template list, and "New broadcast" (spec 3.5).
 ///
@@ -44,7 +46,21 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Campaigns'), titleSpacing: 16,
-        actions: bellActions,
+        actions: [
+          // The whole report list as a PDF (campaign_pdf.dart).
+          if (_reports &&
+              (ref.watch(broadcastsProvider).value?.isNotEmpty ?? false))
+            IconButton(
+              tooltip: 'Download PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => sharePdfSafely(
+                context,
+                () => shareCampaignsPdf(ref.read(broadcastsProvider).value!,
+                    workspace: ref.read(authProvider).workspace?.name),
+              ),
+            ),
+          ...bellActions,
+        ],
       ),
       // Only Campaign Managers (or owners/admins) create campaigns; an
       // approver without that grant reviews here but cannot start one.
@@ -59,11 +75,17 @@ class _SendScreenState extends ConsumerState<SendScreen> {
               padding: EdgeInsets.only(
                 bottom: MediaQuery.paddingOf(context).bottom,
               ),
-              child: FloatingActionButton.extended(
+              // Shaded like every call to action (GradientButton).
+              // IntrinsicWidth: the button centres its label, which would
+              // otherwise stretch it across the FAB slot.
+              child: IntrinsicWidth(child: GradientButton(
+                label: 'New campaign',
+                icon: Icons.campaign_outlined,
+                expand: false,
+                height: 56,
+                radius: 18,
                 onPressed: () => context.push('/broadcasts/new'),
-                icon: const Icon(Icons.campaign_outlined),
-                label: const Text('New campaign'),
-              ),
+              )),
             )
           : null,
       body: MaxWidth(
@@ -76,7 +98,32 @@ class _SendScreenState extends ConsumerState<SendScreen> {
                 onChanged: (v) => setState(() => _reports = v),
               ),
             ),
-            Expanded(child: _reports ? _reportsList() : _templatesList()),
+            // Switching tabs slides the new list in from the side it sits
+            // on (Reports left, Templates right) while the old one fades.
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 320),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) {
+                  final fromLeft = child.key == const ValueKey('reports');
+                  return FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween(
+                        begin: Offset(fromLeft ? -0.08 : 0.08, 0),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  );
+                },
+                child: KeyedSubtree(
+                  key: ValueKey(_reports ? 'reports' : 'templates'),
+                  child: _reports ? _reportsList() : _templatesList(),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -88,7 +135,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   Widget _reportsList() {
     final b = ref.watch(broadcastsProvider);
     return b.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const LoadingView(label: 'Loading campaigns…'),
       error: (e, _) => EmptyState('Could not load campaigns', hint: friendlyError(e)),
       data: (list) => list.isEmpty
           ? const _Empty(
@@ -151,7 +198,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
     }
     final t = ref.watch(templatesProvider);
     return t.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const LoadingView(label: 'Loading templates…'),
       error: (e, _) => EmptyState('Could not load templates', hint: friendlyError(e)),
       data: (list) => list.isEmpty
           ? const _Empty(
@@ -193,7 +240,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
       children: [
         Text(
           x.name,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         Wrap(
           spacing: 6,
@@ -222,16 +269,20 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   );
 }
 
-/// Two-option switch: a white track with the chosen side filled green.
+/// Two-option switch: a white track with a gradient pill that SLIDES to the
+/// chosen side (it used to snap), labels cross-fading between muted and white.
 class _Segmented extends StatelessWidget {
   const _Segmented({required this.reports, required this.onChanged});
   final bool reports;
   final ValueChanged<bool> onChanged;
 
+  static const _dur = Duration(milliseconds: 300);
+
   @override
   Widget build(BuildContext context) {
     Widget side(bool value, IconData icon, String label) {
       final on = reports == value;
+      final fg = on ? (C.dark ? C.onAccent : Colors.white) : C.muted;
       return Expanded(
         child: Semantics(
           button: true,
@@ -239,25 +290,25 @@ class _Segmented extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => onChanged(value),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
+            child: SizedBox(
               height: kHit,
-              decoration: BoxDecoration(
-                color: on ? C.accent : Colors.transparent,
-                borderRadius: BorderRadius.circular(99),
-              ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: 6,
                 children: [
-                  Icon(icon, size: 18, color: on ? C.onAccent : C.muted),
-                  Text(
-                    label,
+                  TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(end: fg),
+                    duration: _dur,
+                    builder: (_, c, _) => Icon(icon, size: 18, color: c),
+                  ),
+                  AnimatedDefaultTextStyle(
+                    duration: _dur,
                     style: TextStyle(
-                      color: on ? C.onAccent : C.muted,
-                      fontWeight: FontWeight.w700,
+                      color: fg,
+                      fontWeight: FontWeight.w600,
                       fontSize: 14,
                     ),
+                    child: Text(label),
                   ),
                 ],
               ),
@@ -270,10 +321,39 @@ class _Segmented extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: cardDecoration(radius: 99),
-      child: Row(
+      child: Stack(
         children: [
-          side(true, Icons.insights_outlined, 'Reports'),
-          side(false, Icons.description_outlined, 'Templates'),
+          Positioned.fill(
+            child: AnimatedAlign(
+              duration: _dur,
+              curve: Curves.easeOutCubic,
+              alignment:
+                  reports ? Alignment.centerLeft : Alignment.centerRight,
+              child: FractionallySizedBox(
+                widthFactor: 0.5,
+                heightFactor: 1,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: kBrandGradient,
+                    borderRadius: BorderRadius.circular(99),
+                    boxShadow: [
+                      BoxShadow(
+                        color: C.accent.withValues(alpha: 0.28),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              side(true, Icons.insights_outlined, 'Reports'),
+              side(false, Icons.description_outlined, 'Templates'),
+            ],
+          ),
         ],
       ),
     );
@@ -318,7 +398,7 @@ class _BroadcastCard extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 15,
                             height: 1.25,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
@@ -380,7 +460,7 @@ class _Metric extends StatelessWidget {
       Icon(icon, size: 15, color: C.accent),
       Text(
         value,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
       Text(label, style: TextStyle(fontSize: 12.5, color: C.muted)),
     ],
@@ -420,7 +500,7 @@ class _TemplateCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       if (x.category.isNotEmpty)
@@ -489,7 +569,7 @@ class _Category extends StatelessWidget {
       style: TextStyle(
         color: C.muted,
         fontSize: 11.5,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w600,
       ),
     ),
   );
@@ -516,7 +596,7 @@ class _Empty extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           Text(
             hint,

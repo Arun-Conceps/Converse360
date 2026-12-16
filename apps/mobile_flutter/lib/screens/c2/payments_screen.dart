@@ -130,7 +130,7 @@ class PaymentsScreen extends ConsumerWidget {
                               Text(formatMinor(e.value, e.key),
                                   style: const TextStyle(
                                       fontSize: 24,
-                                      fontWeight: FontWeight.w800)),
+                                      fontWeight: FontWeight.w700)),
                             Text('${list.length} payment${list.length == 1 ? '' : 's'}',
                                 style: TextStyle(color: C.muted, fontSize: 12)),
                           ]),
@@ -148,7 +148,7 @@ class PaymentsScreen extends ConsumerWidget {
                           subtitle: '${fmtDate(p.paidAt)} · ${p.receiptNumber}',
                           trailing: Text(p.amount,
                               style:
-                                  const TextStyle(fontWeight: FontWeight.w700)),
+                                  const TextStyle(fontWeight: FontWeight.w600)),
                           onTap: () => _showReceipt(context, ref, p),
                         ),
                     ]),
@@ -173,7 +173,7 @@ class PaymentsScreen extends ConsumerWidget {
           children: [
             Text(p.amount,
                 style:
-                    const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                    const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
             Text(p.description, style: TextStyle(color: C.muted)),
             const Divider(height: 26),
             KeyValueRow('Receipt', p.receiptNumber),

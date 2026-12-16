@@ -12,6 +12,7 @@ import '../state/data_c2.dart' show whatsappHealthProvider;
 import '../state/data_more.dart';
 import '../state/data_ops.dart' show pendingApprovalsProvider;
 import '../ui/c2.dart';
+import '../ui/polish.dart';
 import '../ui/widgets.dart';
 import '../core/errors.dart';
 
@@ -233,23 +234,16 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
       _leave();
       return;
     }
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Discard this campaign?'),
-        content: const Text(
-            'What you have entered is not saved. Nothing has been sent.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Keep editing')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Discard')),
-        ],
-      ),
+    final discard = await showConfirm(
+      context,
+      icon: Icons.delete_outline_rounded,
+      title: 'Discard this campaign?',
+      body: 'What you have entered is not saved. Nothing has been sent.',
+      cancelLabel: 'Keep editing',
+      action: 'Discard',
+      danger: true,
     );
-    if (discard == true && mounted) _leave();
+    if (discard && mounted) _leave();
   }
 
   void _back() {
@@ -309,37 +303,24 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
     final p = _pre!;
     final approval = p.needsApproval;
     final cost = formatMinor(p.estimatedCostMinor, p.currency);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          approval
-              ? 'Submit for approval?'
-              : (_later ? 'Schedule this campaign?' : 'Send this campaign now?'),
-        ),
-        content: Text(
-          approval
-              ? 'Nothing is sent until an approver says yes. ${p.eligible} recipients, estimated $cost.'
-                    '${_later ? ' Once approved, it goes out ${_whenLabel(_when!)} (or straight away, if that time has passed).' : ''}'
-              : _later
-              ? 'Goes out ${_whenLabel(_when!)} to ${p.eligible} recipients (estimated $cost). You can cancel it until then.'
-              : 'Messages go out right away to ${p.eligible} recipients (estimated $cost). You can pause it while it sends, but sent messages cannot be recalled.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Back'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              approval ? 'Submit' : (_later ? 'Schedule' : 'Send now'),
-            ),
-          ),
-        ],
-      ),
+    final ok = await showConfirm(
+      context,
+      icon: approval
+          ? Icons.verified_user_outlined
+          : (_later ? Icons.schedule_send_outlined : Icons.send_rounded),
+      title: approval
+          ? 'Submit for approval?'
+          : (_later ? 'Schedule this campaign?' : 'Send this campaign now?'),
+      body: approval
+          ? 'Nothing is sent until an approver says yes. ${p.eligible} recipients, estimated $cost.'
+                '${_later ? ' Once approved, it goes out ${_whenLabel(_when!)} (or straight away, if that time has passed).' : ''}'
+          : _later
+          ? 'Goes out ${_whenLabel(_when!)} to ${p.eligible} recipients (estimated $cost). You can cancel it until then.'
+          : 'Messages go out right away to ${p.eligible} recipients (estimated $cost). You can pause it while it sends, but sent messages cannot be recalled.',
+      cancelLabel: 'Back',
+      action: approval ? 'Submit' : (_later ? 'Schedule' : 'Send now'),
     );
-    if (ok == true) await _send();
+    if (ok) await _send();
   }
 
   Future<void> _send() async {
@@ -428,15 +409,19 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
                     Text(_missing!,
                         textAlign: TextAlign.center,
                         style: TextStyle(color: C.muted, fontSize: 12.5)),
-                  AppButton(
-                    _step < 4
+                  // Shaded; while checking or sending it keeps its colour
+                  // and shows dots instead of turning grey.
+                  GradientButton(
+                    label: _step < 4
                         ? 'Continue'
                         : (_pre?.needsApproval ?? false)
                         ? 'Submit for approval'
                         : _later
                         ? 'Schedule campaign'
                         : 'Send campaign',
-                    primary: true,
+                    icon: _step < 4
+                        ? Icons.arrow_forward_rounded
+                        : Icons.send_rounded,
                     loading: _sending || _checking,
                     onPressed: _stepValid && !_checking ? _next : null,
                   ),
@@ -490,7 +475,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
       const SizedBox(height: 18),
       const SectionLabel('Sending number'),
       if (_checking && p == null)
-        const LinearProgressIndicator()
+        const _Checking('Checking the sending number…')
       else if (p == null || !p.hasSender)
         Callout(
           _preError ??
@@ -565,7 +550,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
       const SizedBox(height: 18),
       const SectionLabel('Eligibility'),
       if (_checking)
-        const LinearProgressIndicator()
+        const _Checking('Counting who can receive it…')
       else if (_preError != null)
         Callout(_preError!, icon: Icons.error_outline)
       else if (!_audience.isComplete)
@@ -593,7 +578,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
                 trailing: Text(
                   '${p.eligible}',
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: C.accent,
                     fontSize: 16,
                   ),
@@ -617,7 +602,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
     return async.when(
       loading: () => const Padding(
         padding: EdgeInsets.all(12),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: AppLoader()),
       ),
       error: (e, _) => Text('Could not load. ${friendlyError(e)}'),
       data: (list) => list.isEmpty
@@ -701,7 +686,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
     return t.when(
       loading: () => const Padding(
         padding: EdgeInsets.all(16),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: AppLoader(label: 'Loading templates…')),
       ),
       error: (e, _) => Text('Could not load templates. ${friendlyError(e)}'),
       data: (list) {
@@ -834,7 +819,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
       const SizedBox(height: 18),
       const SectionLabel('Estimated Meta cost'),
       if (_checking)
-        const LinearProgressIndicator()
+        const _Checking('Estimating the cost…')
       else if (p != null)
         Container(
           padding: const EdgeInsets.all(12),
@@ -854,7 +839,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
                 trailing: Text(
                   formatMinor(p.estimatedCostMinor, p.currency),
                   style: TextStyle(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: C.accent,
                     fontSize: 16,
                   ),
@@ -907,7 +892,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
         else
           const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: AppLoader(label: 'Checking the campaign…')),
           ),
       ];
     }
@@ -979,7 +964,7 @@ class _NewBroadcastScreenState extends ConsumerState<NewBroadcastScreen> {
         ),
         const SizedBox(height: 10),
         if (_approvers == null)
-          const LinearProgressIndicator()
+          const _Checking('Loading approvers…')
         else
           DropdownButtonFormField<String?>(
             initialValue: _approverId,
@@ -1014,6 +999,25 @@ String? _title(String? s) {
   if (s == null || s.isEmpty) return null;
   final t = s.toLowerCase().replaceAll('_', ' ');
   return t[0].toUpperCase() + t.substring(1);
+}
+
+/// A step that is waiting on the server: soft card, moving dots and what is
+/// being checked (it used to be a bare progress bar under the label).
+class _Checking extends StatelessWidget {
+  const _Checking(this.label);
+  final String label;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: cardDecoration(radius: 14),
+        child: Row(spacing: 12, children: [
+          const AppLoader(size: 7),
+          Expanded(
+            child: Text(label,
+                style: TextStyle(color: C.muted, fontSize: 13)),
+          ),
+        ]),
+      );
 }
 
 class _Stepper extends StatelessWidget {

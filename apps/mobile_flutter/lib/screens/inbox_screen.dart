@@ -13,6 +13,7 @@ import '../ui/c2.dart' show Callout;
 import '../ui/widgets.dart';
 import '../ui/notification_bell.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 const _channelLabel = {
   Channel.whatsapp: 'WhatsApp',
@@ -57,13 +58,23 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
         hint: 'Search chats',
         onChanged: (v) => setState(() => _q = v),
       ),
+      // One swipeable line (product decision, replacing C2-17's Wrap). C2-17
+      // was a scroller hiding "Priority" past the edge with nothing hinting
+      // at it, so the right edge FADES: a cut-off chip under a fade reads as
+      // "there is more this way".
       Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-        // C2-17: a Wrap, not a horizontal scroller — on a 320 dp phone the
-        // scroller hid "Priority" past the edge with nothing hinting at it.
-        child: Wrap(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: ShaderMask(
+          shaderCallback: (r) => const LinearGradient(
+            colors: [Colors.white, Colors.white, Colors.transparent],
+            stops: [0, 0.88, 1],
+          ).createShader(r),
+          blendMode: BlendMode.dstIn,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(14, 0, 32, 0),
+            child: Row(
           spacing: 6,
-          runSpacing: 6,
           children: [
             for (final f in InboxFilter.values)
               Semantics(
@@ -79,15 +90,15 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   labelStyle: TextStyle(
                     fontSize: 12.5,
                     color: _filter == f ? C.onAccent : C.muted,
-                    fontWeight: _filter == f
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                   ),
                   showCheckmark: false,
                   shape: StadiumBorder(side: BorderSide(color: C.line)),
                 ),
               ),
           ],
+        ),
+          ),
         ),
       ),
       const Divider(),
@@ -104,7 +115,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
           ...lead,
           const Padding(
             padding: EdgeInsets.only(top: 60),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: AppLoader(label: 'Loading chats…')),
           ),
         ],
       ),

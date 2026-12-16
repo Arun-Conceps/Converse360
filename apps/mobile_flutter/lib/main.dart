@@ -1,5 +1,8 @@
 // ignore: deprecated_member_use
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,7 +51,26 @@ class ConverseApp extends ConsumerStatefulWidget {
 }
 
 class _ConverseAppState extends ConsumerState<ConverseApp>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  // Light <-> dark is a CROSS-FADE: the old screen is captured as a picture,
+  // everything switches palette underneath in one frame, and the picture
+  // fades away. Switching in place flickered: Material's theme animated on
+  // its own clock while colours read from [C] changed a frame later, so for
+  // a moment the screen was half one theme and half the other.
+  final _boundary = GlobalKey();
+  late final _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  )..addStatusListener((s) {
+      if (s == AnimationStatus.dismissed && _snapshot != null) {
+        setState(() {
+          _snapshot?.dispose();
+          _snapshot = null;
+        });
+      }
+    });
+  ui.Image? _snapshot;
+
   @override
   void initState() {
     super.initState();
@@ -58,15 +80,49 @@ class _ConverseAppState extends ConsumerState<ConverseApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _fade.dispose();
+    _snapshot?.dispose();
     super.dispose();
+  }
+
+  /// Captures the current screen so the switch can fade from it.
+  void _captureForFade() {
+    // This state sits ABOVE MaterialApp, so there is no MediaQuery here:
+    // read reduced motion and the pixel ratio from the platform / view.
+    final platform = WidgetsBinding.instance.platformDispatcher;
+    if (platform.accessibilityFeatures.disableAnimations) return;
+    final ro = _boundary.currentContext?.findRenderObject();
+    if (ro is! RenderRepaintBoundary || ro.debugNeedsPaint) return;
+    try {
+      final img = ro.toImageSync(pixelRatio: View.of(context).devicePixelRatio);
+      _snapshot?.dispose();
+      _snapshot = img;
+      _fade.value = 1;
+      _fade.reverse();
+    } catch (_) {
+      // No picture, no fade: the switch still happens, just instantly.
+    }
   }
 
   // "System" follows the phone: repaint when the phone switches.
   @override
-  void didChangePlatformBrightness() => setState(() {});
+  void didChangePlatformBrightness() {
+    if (ref.read(appearanceProvider) == ThemeMode.system) _captureForFade();
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Fires BEFORE the rebuild that applies the new palette, while the old
+    // screen is still on the glass.
+    ref.listen(appearanceProvider, (prev, next) {
+      final platform =
+          WidgetsBinding.instance.platformDispatcher.platformBrightness;
+      if (prev != null &&
+          resolveDark(prev, platform) != resolveDark(next, platform)) {
+        _captureForFade();
+      }
+    });
     final mode = ref.watch(appearanceProvider);
     final platform =
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
@@ -79,6 +135,9 @@ class _ConverseAppState extends ConsumerState<ConverseApp>
     return MaterialApp.router(
       title: 'Converse360',
       theme: buildTheme(),
+      // No lerp: the cross-fade below does the transition, and a theme that
+      // animates separately from [C] is exactly the flicker it replaces.
+      themeAnimationDuration: Duration.zero,
       routerConfig: ref.watch(routerProvider),
       debugShowCheckedModeBanner: false,
       // C2-10: Indian English, so a date typed into a picker is dd/mm/yyyy —
@@ -91,9 +150,25 @@ class _ConverseAppState extends ConsumerState<ConverseApp>
       // are transparent. Doing it in the page-transition theme alone is not
       // enough — go_router may build pages that never consult that theme,
       // and then every screen showed the black window behind it.
-      builder: (_, child) => DecoratedBox(
-        decoration: BoxDecoration(gradient: kPageGradient),
-        child: LockGate(child: child ?? const SizedBox.shrink()),
+      builder: (_, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            key: _boundary,
+            child: DecoratedBox(
+              decoration: BoxDecoration(gradient: kPageGradient),
+              child: LockGate(child: child ?? const SizedBox.shrink()),
+            ),
+          ),
+          if (_snapshot != null)
+            IgnorePointer(
+              child: FadeTransition(
+                opacity: CurvedAnimation(
+                    parent: _fade, curve: Curves.easeInOutCubic),
+                child: RawImage(image: _snapshot, fit: BoxFit.fill),
+              ),
+            ),
+        ],
       ),
     );
   }

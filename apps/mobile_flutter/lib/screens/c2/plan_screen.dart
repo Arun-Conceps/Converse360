@@ -143,7 +143,7 @@ Future<void> showPlansSheet(BuildContext context, PlanInfo p) =>
       context,
       builder: (ctx) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('Manage subscription',
-            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         for (final o in p.plans)
           Padding(
@@ -155,7 +155,7 @@ Future<void> showPlansSheet(BuildContext context, PlanInfo p) =>
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(o.displayName,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
                     Text(
                         [
                           o.enquiryOnly

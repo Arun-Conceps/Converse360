@@ -12,6 +12,7 @@ import '../state/contact_detail.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 const _noteBg = Color(0xFFFBEFC9);
 const _noteFg = Color(0xFF6B4A00);
@@ -66,7 +67,7 @@ class ContactScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Contact')),
       body: d.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const LoadingView(),
         error: (e, _) => EmptyState('Could not load contact', hint: friendlyError(e)),
         data: (x) {
           final c = x.contact;
@@ -97,7 +98,7 @@ class ContactScreen extends ConsumerWidget {
               Text(name,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w800)),
+                      fontSize: 22, fontWeight: FontWeight.w700)),
               if (ig.isNotEmpty || phone.isNotEmpty)
                 Text(ig.isNotEmpty ? '@$ig' : phone,
                     textAlign: TextAlign.center,
@@ -119,7 +120,7 @@ class ContactScreen extends ConsumerWidget {
                   child: Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
                     ChannelLogo(ch, size: 18),
                     Text(channelName(ch),
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
                   ]),
                 ),
               ),
@@ -255,7 +256,7 @@ class _Card extends StatelessWidget {
           Text(title.toUpperCase(),
               style: TextStyle(
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                   letterSpacing: 0.8,
                   color: C.muted)),
           const SizedBox(height: 6),
@@ -308,14 +309,15 @@ class _NoteSheetState extends State<_NoteSheet> {
   }
 
   @override
+  // Keyboard inset: applied by showAppSheet.
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    padding: EdgeInsets.zero,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
         const Text('Add a note',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         Text('Only your team sees notes. They never reach the customer.',
             style: TextStyle(color: C.muted, fontSize: 12.5)),
         TextField(

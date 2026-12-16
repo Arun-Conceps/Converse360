@@ -10,6 +10,7 @@ import '../state/auth.dart';
 import '../state/data_more.dart';
 import '../ui/widgets.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
 
 /// Deals board: stage tabs on top, one swipeable column per stage, move a deal
 /// with the named buttons on its card (spec 3.9).
@@ -85,7 +86,7 @@ class _DealsScreenState extends ConsumerState<DealsScreen> {
                 context.canPop() ? context.pop() : context.go('/home')),
       ),
       body: board.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const LoadingView(),
         error: (e, _) => EmptyState('Could not load deals', hint: friendlyError(e)),
         data: (b) {
           if (b.stages.isEmpty) {
@@ -197,12 +198,12 @@ class _Summary extends StatelessWidget {
                       style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.8),
                           fontSize: 12.5,
-                          fontWeight: FontWeight.w500)),
+                          fontWeight: FontWeight.w600)),
                   Text(total,
                       style: const TextStyle(
                           color: Colors.white,
                           fontSize: 26,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: -0.5)),
                 ]),
           ),
@@ -316,7 +317,7 @@ class _StageColumn extends StatelessWidget {
                       children: [
                         Text(stage.name,
                             style: const TextStyle(
-                                fontSize: 17, fontWeight: FontWeight.w700)),
+                                fontSize: 17, fontWeight: FontWeight.w600)),
                         Text('Stage $step of $steps',
                             style: TextStyle(
                                 color: C.muted, fontSize: 12)),
@@ -326,7 +327,7 @@ class _StageColumn extends StatelessWidget {
                     style: TextStyle(
                         color: color,
                         fontSize: 17,
-                        fontWeight: FontWeight.w800)),
+                        fontWeight: FontWeight.w600)),
               ]),
               ClipRRect(
                 borderRadius: BorderRadius.circular(99),
@@ -351,7 +352,7 @@ class _StageColumn extends StatelessWidget {
                       Text('No deals in this stage',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: C.muted, fontWeight: FontWeight.w500)),
+                              color: C.muted, fontWeight: FontWeight.w600)),
                     ])
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(12, 2, 12, 16),
@@ -421,7 +422,7 @@ class _DealCard extends StatelessWidget {
                                   style: const TextStyle(
                                       fontSize: 15,
                                       height: 1.25,
-                                      fontWeight: FontWeight.w700)),
+                                      fontWeight: FontWeight.w600)),
                               if (who != null)
                                 Row(spacing: 4, children: [
                                   Icon(Icons.person_outline,
@@ -440,19 +441,14 @@ class _DealCard extends StatelessWidget {
                     Text(value,
                         style: const TextStyle(
                             fontSize: 20,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                             letterSpacing: -0.3)),
                     if (prev != null || next != null) ...[
                       const Divider(height: 1),
                       busy
                           ? const SizedBox(
                               height: kHit,
-                              child: Center(
-                                  child: SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2))))
+                              child: Center(child: AppLoader(size: 7)))
                           : Row(spacing: 8, children: [
                               if (prev != null)
                                 Expanded(
@@ -494,7 +490,7 @@ class _Initials extends StatelessWidget {
             color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
         child: Text(initials(name),
             style: TextStyle(
-                color: color, fontWeight: FontWeight.w700, fontSize: 14)),
+                color: color, fontWeight: FontWeight.w600, fontSize: 14)),
       );
 }
 

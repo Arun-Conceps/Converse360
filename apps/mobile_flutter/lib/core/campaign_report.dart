@@ -1,5 +1,4 @@
 import 'inbox_logic.dart' show shortDay;
-import 'theme.dart' show kNoValue;
 import 'models_more.dart';
 
 // One set of rules for every campaign number on the phone.
@@ -27,9 +26,10 @@ const notSentStatuses = {
 bool wentOut(Broadcast b) =>
     !notSentStatuses.contains(b.status) || b.sent > 0 || b.failed > 0;
 
-/// Percentage of [part] in [whole], whole numbers: "45%", or [kNoValue] for none.
+/// Percentage of [part] in [whole], whole numbers: "45%"; "0%" when the
+/// whole is empty (product decision: figures never read "N/A").
 String pctOf(int part, int whole) =>
-    whole <= 0 ? kNoValue : '${(part * 100 / whole).round()}%';
+    whole <= 0 ? '0%' : '${(part * 100 / whole).round()}%';
 
 /// The funnel, always as a share of the SAME base: the recipients the
 /// campaign was addressed to. Sent ⊇ delivered ⊇ read ⊇ replied (the

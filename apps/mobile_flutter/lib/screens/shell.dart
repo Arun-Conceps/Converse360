@@ -8,6 +8,8 @@ import '../state/access.dart';
 import '../state/data.dart';
 import '../state/data_c2.dart' show presenceHeartbeatProvider;
 import '../state/resume_refresh.dart';
+import '../ui/polish.dart';
+import 'more_screen.dart' show MenuTab, showMoreMenu;
 
 /// Branch order in router.dart. The bar shows five of them, chosen by the
 /// role view (C2.0 handoff section 3); the rest stay reachable from Home
@@ -172,10 +174,28 @@ class AppShell extends ConsumerWidget {
         // A branch outside this view's five (opened from Home or More)
         // highlights nothing rather than the wrong tab.
         index: tabs.indexOf(shell.currentIndex),
-        onTap: (i) => shell.goBranch(
-          tabs[i],
-          initialLocation: tabs[i] == shell.currentIndex,
-        ),
+        // More opens the menu sheet instead of a page; every other tab
+        // switches branch. The sheet lists the tabs too, current one ticked.
+        onTap: (i) {
+          if (tabs[i] == Branch.more) {
+            showMoreMenu(context, tabs: [
+              for (final b in tabs)
+                if (b != Branch.more)
+                  MenuTab(
+                    icon: item(b).icon,
+                    title: item(b).label,
+                    hint: _tabHint(b),
+                    selected: b == shell.currentIndex,
+                    onTap: () => shell.goBranch(b),
+                  ),
+            ]);
+            return;
+          }
+          shell.goBranch(
+            tabs[i],
+            initialLocation: tabs[i] == shell.currentIndex,
+          );
+        },
         items: [for (final b in tabs) item(b)],
       ),
     );
@@ -199,6 +219,21 @@ class AppShell extends ConsumerWidget {
     );
   }
 }
+
+/// One-line description of a tab, for its row in the More menu.
+String _tabHint(int b) => switch (b) {
+      Branch.home => 'Your day: chats waiting, team and campaigns',
+      Branch.inbox => 'Every conversation, by channel',
+      Branch.contacts => 'Everyone you talk to',
+      Branch.audience => 'Reachable contacts, opt-outs, segments',
+      Branch.reports => 'Delivered, read and replied',
+      Branch.tasks => 'Chats waiting on your reply',
+      Branch.team => 'People, roles and who is online',
+      Branch.analytics => 'Conversations, channels, agents',
+      Branch.billing => 'Plan, seats and payments',
+      Branch.campaigns => 'Campaign reports and templates',
+      _ => 'Open',
+    };
 
 class NavItem {
   const NavItem(this.icon, this.selectedIcon, this.label, {this.badge = 0});
@@ -326,7 +361,7 @@ class _Tab extends StatelessWidget {
                   duration: _dur,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w600,
                     color: selected ? C.accent : C.muted,
                   ),
                   child: Text(
@@ -360,7 +395,7 @@ class _WithBadge extends StatelessWidget {
     textColor: onGreen ? C.accent : Colors.white,
     label: Text(
       count > 99 ? '99+' : '$count',
-      style: const TextStyle(fontWeight: FontWeight.w700),
+      style: const TextStyle(fontWeight: FontWeight.w600),
     ),
     child: child,
   );
@@ -368,32 +403,12 @@ class _WithBadge extends StatelessWidget {
 
 /// "Exit Converse360?" — asked when Back would close the app.
 Future<bool> confirmExit(BuildContext context) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-      icon: Icon(Icons.logout_rounded, color: C.accent, size: 30),
-      title: const Text('Exit Converse360?'),
-      content: const Text('Are you sure you want to exit the app?',
-          textAlign: TextAlign.center),
-      actionsAlignment: MainAxisAlignment.center,
-      actions: [
-        OutlinedButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          style: OutlinedButton.styleFrom(
-              minimumSize: const Size(110, 44), shape: const StadiumBorder()),
-          child: const Text('Stay'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          style: FilledButton.styleFrom(
-              backgroundColor: C.accent,
-              minimumSize: const Size(110, 44),
-              shape: const StadiumBorder()),
-          child: const Text('Exit'),
-        ),
-      ],
-    ),
+  return showConfirm(
+    context,
+    icon: Icons.logout_rounded,
+    title: 'Exit Converse360?',
+    body: 'Are you sure you want to exit the app?',
+    cancelLabel: 'Stay',
+    action: 'Exit',
   );
-  return ok == true;
 }

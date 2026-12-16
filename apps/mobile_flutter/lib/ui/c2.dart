@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../core/theme.dart';
 import 'widgets.dart';
 import '../core/errors.dart';
+import 'polish.dart';
 
 // Shared pieces for the business screens (team, analytics, billing, health,
 // campaigns...). Same visual language as Home / More: white cards with a soft
@@ -104,7 +105,7 @@ class Headline extends StatelessWidget {
     style: TextStyle(
       fontSize: size,
       height: 1.15,
-      fontWeight: FontWeight.w800,
+      fontWeight: FontWeight.w600,
       letterSpacing: -0.3,
       color: C.fg,
     ),
@@ -155,11 +156,7 @@ class Kpi extends StatelessWidget {
                       height: 24,
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+                        child: AppLoader(size: 6),
                       ),
                     )
                   : Text(
@@ -169,7 +166,7 @@ class Kpi extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 24,
                         height: 1,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
               Text(
@@ -178,7 +175,7 @@ class Kpi extends StatelessWidget {
                   fontSize: 12,
                   height: 1.3,
                   color: C.muted,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               if (hint != null)
@@ -291,7 +288,7 @@ class KeyValueRow extends StatelessWidget {
         trailing ??
             Text(
               value ?? kNoValue,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
       ],
     ),
@@ -350,7 +347,7 @@ class QuickAction extends StatelessWidget {
               child: Text(
                 label,
                 style: const TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontSize: 13.5,
                 ),
               ),
@@ -477,7 +474,7 @@ class AsyncSection<T> extends StatelessWidget {
     data: data,
     loading: () => const Padding(
       padding: EdgeInsets.all(24),
-      child: Center(child: CircularProgressIndicator()),
+      child: Center(child: AppLoader()),
     ),
     error: (e, _) => SoftCard(
       child: Column(

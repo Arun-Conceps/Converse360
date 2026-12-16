@@ -49,7 +49,7 @@ class ProfileAvatar extends ConsumerWidget {
           initials(p?.displayName ?? '?'),
           style: TextStyle(
             color: C.accent,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w600,
             fontSize: size * 0.32,
           ),
         ),
@@ -129,7 +129,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
       children: [
         const Text(
           'Edit profile',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 16),
         Center(
@@ -147,7 +147,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
                     style: TextStyle(
                       color: C.accent,
                       fontSize: 30,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 )
@@ -200,7 +200,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
           style: TextStyle(color: C.muted, fontSize: 12.5),
         ),
         const SizedBox(height: 18),
-        AppButton('Save', loading: _busy, onPressed: _save),
+        AppButton('Save', primary: true, loading: _busy, onPressed: _save),
       ],
     );
   }

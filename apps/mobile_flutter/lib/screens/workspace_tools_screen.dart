@@ -6,10 +6,15 @@ import '../core/theme.dart';
 import '../state/data_tools.dart';
 import '../ui/widgets.dart';
 import '../core/errors.dart';
+import '../ui/polish.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../core/config.dart';
 
 /// Read-only look at what the workspace has built on the web: segments,
-/// automations, flows and AI agents. Editing stays on the web on purpose —
-/// these are graphs and rule sets that need the full canvas.
+/// automations, flows and AI agents. Tapping one opens its details (and, for
+/// a segment, how many people are in it); editing stays on the web on
+/// purpose — these are graphs and rule sets that need the full canvas — so
+/// the sheet ends with "Open on web".
 class WorkspaceToolsScreen extends ConsumerWidget {
   const WorkspaceToolsScreen({super.key, this.initialTab = 0});
   final int initialTab;
@@ -85,7 +90,7 @@ class WorkspaceToolsScreen extends ConsumerWidget {
                 labelColor: Colors.white,
                 unselectedLabelColor: C.muted,
                 labelStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontSize: 13.5,
                 ),
                 unselectedLabelStyle: const TextStyle(
@@ -162,7 +167,7 @@ class _List extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = ref.watch(tab.provider);
     return rows.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const LoadingView(),
       error: (e, _) => EmptyState('Could not load this list', hint: friendlyError(e)),
       data: (list) {
         if (list.isEmpty) {
@@ -184,7 +189,7 @@ class _List extends ConsumerWidget {
                       _summary(list),
                       style: TextStyle(
                         color: C.fg,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         fontSize: 13.5,
                       ),
                     ),
@@ -211,7 +216,19 @@ class _Card extends StatelessWidget {
   final IconData metaIcon;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => showAppSheet<void>(
+            context,
+            builder: (_) => _Details(row: row, icon: icon),
+          ),
+          child: _body(context),
+        ),
+      );
+
+  Widget _body(BuildContext context) {
     final r = row;
     // A row with an on/off state shows ONE status chip: its own label (e.g.
     // "Published", "Draft") when it has one, else Active / Off.
@@ -263,7 +280,7 @@ class _Card extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 15,
                           height: 1.25,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -306,6 +323,155 @@ class _Card extends StatelessWidget {
   }
 }
 
+/// Everything we know about one item, plus the way to edit it (the web).
+class _Details extends ConsumerWidget {
+  const _Details({required this.row, required this.icon});
+  final ToolRow row;
+  final IconData icon;
+
+  static const _noun = {
+    'segment': 'segment',
+    'automation': 'automation',
+    'flow': 'flow',
+    'agent': 'AI agent',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = row;
+    final on = r.active;
+    final size =
+        r.kind == 'segment' ? ref.watch(segmentSizeProvider(r.id)) : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(spacing: 14, children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              gradient: on == false ? null : kBrandGradient,
+              color: on == false ? C.surface2 : null,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(icon,
+                color: on == false ? C.muted : Colors.white, size: 26),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(r.title,
+                    style: TextStyle(
+                        fontSize: 18.5,
+                        fontWeight: FontWeight.w700,
+                        color: C.fg)),
+                if (on != null)
+                  _Status(
+                      r.badge != null && r.badge!.isNotEmpty
+                          ? r.badge!
+                          : (on ? 'Active' : 'Off'),
+                      on: on)
+                else if (r.badge != null && r.badge!.isNotEmpty)
+                  _Kind(r.badge!),
+              ],
+            ),
+          ),
+        ]),
+        if (r.description != null) ...[
+          const SizedBox(height: 14),
+          Text(r.description!,
+              style: TextStyle(color: C.muted, fontSize: 14, height: 1.45)),
+        ],
+        if (size != null) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: C.accentSoft,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(spacing: 12, children: [
+              Icon(Icons.people_alt_rounded, color: C.accent, size: 26),
+              Expanded(
+                child: size.when(
+                  loading: () => const Align(
+                      alignment: Alignment.centerLeft,
+                      child: AppLoader(size: 7)),
+                  error: (_, _) => Text('Could not count the people in it',
+                      style: TextStyle(color: C.muted)),
+                  data: (n) => Text.rich(TextSpan(children: [
+                    TextSpan(
+                        text: '$n ',
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: C.fg)),
+                    TextSpan(
+                        text: n == 1 ? 'person in it' : 'people in it',
+                        style: TextStyle(color: C.muted, fontSize: 14)),
+                  ])),
+                ),
+              ),
+            ]),
+          ),
+        ],
+        if (r.facts.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: C.line),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(children: [
+              for (var i = 0; i < r.facts.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: C.line),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 12,
+                    children: [
+                      Text(r.facts[i].$1,
+                          style: TextStyle(color: C.muted, fontSize: 14)),
+                      Expanded(
+                        child: Text(r.facts[i].$2,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                                color: C.fg,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ]),
+          ),
+        ],
+        const SizedBox(height: 18),
+        GradientButton(
+          label: 'Open on web to edit',
+          icon: Icons.open_in_new_rounded,
+          onPressed: () => launchUrl(
+            Uri.parse('${Config.webUrl}${r.webPath}'),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Editing this ${_noun[r.kind] ?? 'item'} needs the full editor, '
+          'so it opens in your browser.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: C.muted, fontSize: 12),
+        ),
+      ],
+    );
+  }
+}
+
 /// On = filled green with a dot; off = grey. Never colour alone: the word says it.
 class _Status extends StatelessWidget {
   const _Status(this.label, {required this.on});
@@ -335,7 +501,7 @@ class _Status extends StatelessWidget {
           style: TextStyle(
             color: on ? C.accent : C.muted,
             fontSize: 11.5,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ],
@@ -370,7 +536,7 @@ class _Kind extends StatelessWidget {
             style: TextStyle(
               color: C.accent,
               fontSize: 11.5,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -404,7 +570,7 @@ class _Empty extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
           Text(
             hint,

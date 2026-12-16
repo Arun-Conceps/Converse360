@@ -99,12 +99,12 @@ class AiModelsScreen extends ConsumerWidget {
                                       style: TextStyle(
                                           color: C.muted,
                                           fontSize: 12,
-                                          fontWeight: FontWeight.w700)),
+                                          fontWeight: FontWeight.w600)),
                                   TextSpan(
                                       text: m.name,
                                       style: const TextStyle(
                                           fontSize: 18,
-                                          fontWeight: FontWeight.w800)),
+                                          fontWeight: FontWeight.w600)),
                                 ])),
                               ),
                               Pill(aiStatusLabel(m.status),

@@ -198,7 +198,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                             subtitle: 'Assigned conversations started in period',
                             trailing: Text(fmtInt(e.value),
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w800, fontSize: 16)),
+                                    fontWeight: FontWeight.w600, fontSize: 16)),
                           ),
                       ]),
                 if (!widget.serviceQuality)

@@ -245,7 +245,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen>
                     style: TextStyle(
                         fontSize: 28,
                         height: 1.15,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         letterSpacing: -0.5,
                         color: C.fg)),
               ),
@@ -631,7 +631,7 @@ class _ForgotSheetState extends ConsumerState<_ForgotSheet> {
                 Text('Check your email',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w800, color: C.fg)),
+                        fontSize: 20, fontWeight: FontWeight.w700, color: C.fg)),
                 Text(
                   'If ${_email.text.trim()} has an account, a link to set a new '
                   'password is on its way. Open it, choose a new password, then '
@@ -645,7 +645,7 @@ class _ForgotSheetState extends ConsumerState<_ForgotSheet> {
             : [
                 Text('Reset your password',
                     style: TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w800, color: C.fg)),
+                        fontSize: 20, fontWeight: FontWeight.w700, color: C.fg)),
                 Text(
                   'We will email you a link to choose a new password.',
                   style: TextStyle(color: C.muted, height: 1.4),

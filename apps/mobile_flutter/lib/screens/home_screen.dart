@@ -97,7 +97,7 @@ class HomeScreen extends ConsumerWidget {
                                 style: TextStyle(
                                   color: C.accent,
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                       ),
@@ -141,11 +141,11 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-/// Bell in a soft green circle; the green count badge sits on its top-right.
-
 /// The first card on Home: what the inbox needs RIGHT NOW. One big number
-/// (open conversations), the unread count in the pill, a line that says
+/// (open conversations), the unread count in the pill, a callout that says
 /// whether anybody is waiting, and the split between you and the team.
+/// A white card like every other card on Home; colour is reserved for the
+/// waiting callout and the Inbox button, so the eye lands there.
 class _Hero extends StatelessWidget {
   const _Hero({
     required this.unread,
@@ -163,113 +163,214 @@ class _Hero extends StatelessWidget {
   final int unassigned;
   final VoidCallback onOpen;
 
-  static const _green = Color(0xFF16A34A);
-  static const _amber = Color(0xFFD97706);
-
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
         'Sep', 'Oct', 'Nov', 'Dec'];
     final waiting = waitingCount > 0;
-    final tone = waiting ? _amber : _green;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: onOpen,
         child: Ink(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
           decoration: cardDecoration(radius: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                      'Conversations · ${now.day} ${months[now.month - 1]}',
-                      style: TextStyle(color: C.muted, fontSize: 14)),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: waiting
-                        ? const Color(0xFFFFF1DC)
-                        : const Color(0xFFE3EEFF),
-                    borderRadius: BorderRadius.circular(99),
+          child: Stack(children: [
+            // A faint chat glyph in the corner; purely ornamental.
+            Positioned(
+              right: -14,
+              top: -12,
+              child: ExcludeSemantics(
+                child: Icon(Icons.forum_rounded,
+                    size: 110, color: C.accent.withValues(alpha: 0.06)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    _LiveDot(color: waiting ? C.warn : C.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                          'Conversations · ${now.day} ${months[now.month - 1]}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: C.muted, fontSize: 13.5)),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: C.accentSoft,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 5,
+                          children: [
+                            Icon(Icons.mark_chat_unread_rounded,
+                                size: 14, color: C.accent),
+                            Text('$unread unread',
+                                style: TextStyle(
+                                  color: C.accent,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                )),
+                          ]),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text('$open',
+                          style: TextStyle(
+                              fontSize: 40,
+                              height: 1,
+                              fontWeight: FontWeight.w700,
+                              color: C.fg,
+                              letterSpacing: -1)),
+                      const SizedBox(width: 8),
+                      Text('open chats',
+                          style: TextStyle(fontSize: 15, color: C.muted)),
+                    ],
                   ),
-                  child: Text('$unread unread',
-                      style: TextStyle(
-                        color: waiting
-                            ? const Color(0xFFB45309)
-                            : const Color(0xFF1D4ED8),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      )),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              Text.rich(TextSpan(children: [
-                TextSpan(
-                    text: '$open',
-                    style: TextStyle(
-                        fontSize: 38,
-                        fontWeight: FontWeight.w800,
-                        color: C.fg,
-                        letterSpacing: -1)),
-                TextSpan(
-                    text: '  open chats',
-                    style: TextStyle(
-                        fontSize: 15,
-                        color: C.muted,
-                        fontWeight: FontWeight.w500)),
-              ])),
-              const SizedBox(height: 4),
-              Row(spacing: 6, children: [
-                Icon(
-                    waiting
-                        ? Icons.schedule_rounded
-                        : Icons.check_circle_rounded,
-                    size: 17,
-                    color: tone),
-                Text(
-                  waiting
-                      ? '$waitingCount ${waitingCount == 1 ? 'customer is' : 'customers are'} waiting for a reply'
-                      : 'Nobody is waiting for a reply',
-                  style: TextStyle(
-                      color: tone, fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-              ]),
-              const SizedBox(height: 14),
-              const Divider(height: 1),
-              const SizedBox(height: 12),
-              Row(children: [
-                _Mini(icon: Icons.person_outline, value: mine, label: 'Mine'),
-                const SizedBox(width: 18),
-                _Mini(
-                    icon: Icons.person_off_outlined,
-                    value: unassigned,
-                    label: 'Unassigned'),
-                const Spacer(),
-                Text('Open inbox',
-                    style: TextStyle(
-                        color: C.accent, fontWeight: FontWeight.w800)),
-                const SizedBox(width: 4),
-                Icon(Icons.arrow_forward, size: 16, color: C.accent),
-              ]),
-            ],
-          ),
+                  const SizedBox(height: 12),
+                  // Soft amber when somebody is waiting, soft green when not.
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: waiting ? C.warnSoft : C.accentSoft,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(spacing: 8, children: [
+                      Icon(
+                          waiting
+                              ? Icons.schedule_rounded
+                              : Icons.check_circle_rounded,
+                          size: 18,
+                          color: waiting ? C.warn : C.accent),
+                      Expanded(
+                        child: Text(
+                          waiting
+                              ? '$waitingCount ${waitingCount == 1 ? 'customer is' : 'customers are'} waiting for a reply'
+                              : 'Nobody is waiting for a reply',
+                          style: TextStyle(
+                              color: waiting ? C.warn : C.accent,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(spacing: 8, children: [
+                    Expanded(
+                      child: _Mini(
+                          icon: Icons.person_rounded,
+                          value: mine,
+                          label: 'Mine'),
+                    ),
+                    Expanded(
+                      child: _Mini(
+                          icon: Icons.person_off_rounded,
+                          value: unassigned,
+                          label: 'Unassigned'),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        gradient: kBrandGradient,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 4,
+                          children: [
+                            Text('Inbox',
+                                style: TextStyle(
+                                    color: C.dark ? C.onAccent : Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600)),
+                            Icon(Icons.arrow_forward_rounded,
+                                size: 16,
+                                color: C.dark ? C.onAccent : Colors.white),
+                          ]),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ]),
         ),
       ),
     );
   }
+}
+
+/// A dot with a soft halo that breathes, so the card reads as live.
+/// Holds still when the system asks for reduced motion.
+class _LiveDot extends StatefulWidget {
+  const _LiveDot({required this.color});
+  final Color color;
+  @override
+  State<_LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<_LiveDot>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+      _c.value = 0;
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 14,
+        height: 14,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, _) => Stack(alignment: Alignment.center, children: [
+            Container(
+              width: 6 + 8 * _c.value,
+              height: 6 + 8 * _c.value,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.color.withValues(alpha: 0.45 * (1 - _c.value)),
+              ),
+            ),
+            Container(
+              width: 8,
+              height: 8,
+              decoration:
+                  BoxDecoration(color: widget.color, shape: BoxShape.circle),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _Mini extends StatelessWidget {
@@ -278,13 +379,33 @@ class _Mini extends StatelessWidget {
   final int value;
   final String label;
   @override
-  Widget build(BuildContext context) => Row(spacing: 5, children: [
-        Icon(icon, size: 17, color: C.muted),
-        Text('$value',
-            style: TextStyle(
-                color: C.fg, fontWeight: FontWeight.w800, fontSize: 14)),
-        Text(label, style: TextStyle(color: C.muted, fontSize: 13)),
-      ]);
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: C.surface2,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(spacing: 7, children: [
+          Icon(icon, size: 17, color: C.muted),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$value',
+                    style: TextStyle(
+                        color: C.fg,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        height: 1.1)),
+                Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: C.muted, fontSize: 11.5)),
+              ],
+            ),
+          ),
+        ]),
+      );
 }
 
 class _ChatRow extends StatelessWidget {
@@ -321,7 +442,7 @@ class _ChatRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
@@ -346,7 +467,7 @@ class _ChatRow extends StatelessWidget {
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -374,7 +495,7 @@ class _CaughtUp extends StatelessWidget {
         SizedBox(height: 2),
         Text(
           'All caught up',
-          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
         ),
         Text(
           'Chats with unread messages will show up here.',

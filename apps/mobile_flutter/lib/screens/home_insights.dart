@@ -72,7 +72,7 @@ class HomeFollowUps extends ConsumerWidget {
                           ? 'No follow-ups due'
                           : '${waiting.length} ${waiting.length == 1 ? 'chat' : 'chats'} waiting on your reply',
                       style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w700),
+                          fontSize: 15, fontWeight: FontWeight.w600),
                     ),
                     Text(
                       closing > 0
@@ -150,6 +150,11 @@ class HomeInsights extends ConsumerWidget {
               QuickAction('Account health',
                   icon: Icons.monitor_heart_outlined,
                   onTap: () => context.push('/health')),
+              // Eighth tile: an even 4 x 2 grid. Management always has
+              // Contacts (More gates it on this same view).
+              QuickAction('Contacts',
+                  icon: Icons.people_outline,
+                  onTap: () => context.go('/contacts')),
               QuickAction('Expert support',
                   icon: Icons.support_agent,
                   onTap: () => context.push('/support')),
@@ -254,7 +259,7 @@ class _CampaignKpis extends ConsumerWidget {
     final sent = list.fold<int>(0, (a, b) => a + b.sent);
     final delivered = list.fold<int>(0, (a, b) => a + b.delivered);
     final read = list.fold<int>(0, (a, b) => a + b.read);
-    String pct(int part, int of) => of == 0 ? kNoValue : '${(part * 100 / of).round()}%';
+    String pct(int part, int of) => of == 0 ? '0%' : '${(part * 100 / of).round()}%';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SectionLabel('Campaigns'),
       KpiGrid([
@@ -286,7 +291,7 @@ class _Figure extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(value,
               style:
-                  const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                  const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
           Text(label, style: TextStyle(fontSize: 12, color: C.muted)),
         ]),
       );
@@ -339,7 +344,7 @@ class _CampaignCard extends StatelessWidget {
   final Broadcast b;
   @override
   Widget build(BuildContext context) {
-    String pct(int n, int of) => of == 0 ? kNoValue : '${(n * 100 / of).round()}%';
+    String pct(int n, int of) => of == 0 ? '0%' : '${(n * 100 / of).round()}%';
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -359,7 +364,7 @@ class _CampaignCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w700)),
+                              fontSize: 15, fontWeight: FontWeight.w600)),
                       Text('${fmtInt(b.total)} recipients',
                           style:
                               TextStyle(fontSize: 12, color: C.muted)),
@@ -398,12 +403,27 @@ class _ServiceCard extends ConsumerWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: () => context.push('/analytics'),
           child: SoftCard(
+            // Never "N/A" on Home: a rate with nothing to measure yet is
+            // replaced by the COUNT behind it (replies, unanswered,
+            // ratings), which is a true number even when it is 0.
             child: Row(children: [
-              _Figure(r == null ? '…' : fmtMinutes(r.medianMinutes), 'Median reply'),
-              _Figure(
-                  r?.withinTargetPct == null ? kNoValue : '${r!.withinTargetPct}%',
-                  'Within ${r?.targetMinutes ?? 15} min'),
-              _Figure(cs?.csatPct == null ? kNoValue : '${cs!.csatPct}%', 'CSAT'),
+              if (r == null) ...[
+                const _Figure('…', 'Median reply'),
+                const _Figure('…', 'Within target'),
+              ] else ...[
+                r.medianMinutes == null
+                    ? _Figure(fmtInt(r.answered), 'Replies · ${r.days}d')
+                    : _Figure(fmtMinutes(r.medianMinutes), 'Median reply'),
+                r.withinTargetPct == null
+                    ? _Figure(fmtInt(r.waiting), 'Unanswered · ${r.days}d')
+                    : _Figure('${r.withinTargetPct}%',
+                        'Within ${r.targetMinutes} min'),
+              ],
+              cs == null
+                  ? const _Figure('…', 'CSAT')
+                  : cs.csatPct == null
+                      ? _Figure(fmtInt(cs.rated), 'Ratings · ${cs.days}d')
+                      : _Figure('${cs.csatPct}%', 'CSAT'),
             ]),
           ),
         ),

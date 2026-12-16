@@ -42,7 +42,7 @@ class ServiceQualitySection extends ConsumerWidget {
           KpiGrid([
             Kpi(fmtMinutes(r.medianMinutes), 'Median first response',
                 icon: Icons.timer_outlined),
-            Kpi(r.withinTargetPct == null ? kNoValue : '${r.withinTargetPct}%',
+            Kpi('${r.withinTargetPct ?? 0}%',
                 'Answered within ${r.targetMinutes} min',
                 icon: Icons.speed),
             // QA-13: this counts customer turns STARTED in the period that
@@ -56,7 +56,7 @@ class ServiceQualitySection extends ConsumerWidget {
                     'Waiting right now: ${fmtInt(waitingNow)} (as on Home)',
                 ])),
             cs.when(
-              data: (c) => Kpi(c.csatPct == null ? kNoValue : '${c.csatPct}%',
+              data: (c) => Kpi('${c.csatPct ?? 0}%',
                   'CSAT · ${fmtInt(c.rated)} rating${c.rated == 1 ? '' : 's'}',
                   icon: Icons.sentiment_satisfied_alt),
               loading: () => const Kpi(null, 'CSAT', icon: Icons.sentiment_satisfied_alt),
@@ -76,7 +76,7 @@ class ServiceQualitySection extends ConsumerWidget {
                       '${_csatOf(cs.value, a.userId)}',
                   trailing: Text(fmtMinutes(a.medianMinutes),
                       style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 15)),
+                          fontWeight: FontWeight.w600, fontSize: 15)),
                 ),
             ]),
           ],

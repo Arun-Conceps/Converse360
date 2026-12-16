@@ -145,7 +145,7 @@ class CreditsScreen extends ConsumerWidget {
                               trailing: Text(
                                   '${e.delta > 0 ? '+' : ''}${fmtInt(e.delta)}',
                                   style: TextStyle(
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w600,
                                       color: e.delta >= 0 ? C.accent : C.fg)),
                             ),
                         ]),
@@ -167,7 +167,7 @@ class CreditsScreen extends ConsumerWidget {
         context,
         builder: (ctx) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('AI credit top-up',
-              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text('Prices come from the server. Payment opens the secure web checkout.',
               style: TextStyle(color: C.muted, fontSize: 12.5)),

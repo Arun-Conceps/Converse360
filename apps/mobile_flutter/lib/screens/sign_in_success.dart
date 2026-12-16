@@ -134,7 +134,7 @@ class _SuccessSheetState extends State<_SuccessSheet>
               'Successful!',
               style: TextStyle(
                 fontSize: 22,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 color: C.fg,
               ),
             ),
@@ -196,8 +196,14 @@ class _Confetti extends CustomPainter {
 /// Home calls this from build; shows the sheet once after a sign-in.
 void maybeShowSignInSuccess(BuildContext context, WidgetRef ref) {
   if (!ref.read(justSignedInProvider)) return;
-  ref.read(justSignedInProvider.notifier).set(false);
+  // The flag is cleared AFTER the frame: writing a provider during build
+  // throws ("Tried to modify a provider while the widget tree was
+  // building") and took Home down right after every sign-in. A second build
+  // before the frame schedules a second callback, which finds the flag
+  // already cleared and does nothing, so the sheet still shows once.
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!ref.read(justSignedInProvider)) return;
+    ref.read(justSignedInProvider.notifier).set(false);
     if (context.mounted) {
       // Name the role only once the server has said which it is.
       showSignInSuccess(
